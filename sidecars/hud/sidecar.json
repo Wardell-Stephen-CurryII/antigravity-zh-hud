@@ -1,0 +1,21 @@
+{
+  "command": "node",
+  "args": ["main.mjs"],
+  "restart_policy": "always",
+  "display_name": "中文增强 · 用量面板",
+  "description": "显示当前对话上下文用量、各模型池额度剩余与重置时间、套餐积分和任务状态；增强模式下负责界面汉化与窗口内悬浮面板。",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "用量面板",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "用量面板"
+      }
+    ]
+  }
+}

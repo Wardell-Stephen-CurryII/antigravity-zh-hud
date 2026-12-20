@@ -1,0 +1,13 @@
+{
+  "name": "antigravity-zh-hud",
+  "displayName": "Antigravity 中文增强",
+  "description": "界面汉化、上下文与模型额度悬浮面板、任务完成/等待确认提示音与小红点。Chinese UI, usage HUD (context window, model quota, reset time) and task-done sound alerts for Antigravity.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Wardell-Stephen-CurryII",
+    "url": "https://github.com/Wardell-Stephen-CurryII"
+  },
+  "homepage": "https://github.com/Wardell-Stephen-CurryII/antigravity-zh-hud",
+  "repository": "https://github.com/Wardell-Stephen-CurryII/antigravity-zh-hud",
+  "logo": "assets/logo.svg"
+}

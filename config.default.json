@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "sound": {
+    "done": "/System/Library/Sounds/Glass.aiff",
+    "ask": "/System/Library/Sounds/Ping.aiff",
+    "volume": 1
+  },
+  "banner": "background"
+}

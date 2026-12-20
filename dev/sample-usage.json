@@ -1,0 +1,103 @@
+{
+  "now": 1797774627110,
+  "conversation": {
+    "id": "e195e280-2ef3-4433-8377-fda6708989c8",
+    "title": "示例对话：重构登录模块",
+    "guessed": false
+  },
+  "model": {
+    "id": "MODEL_PLACEHOLDER_M402",
+    "label": "Claude Opus 5.5 (High)"
+  },
+  "context": {
+    "used": 219032,
+    "max": 840000,
+    "pct": 0.26075238095238096,
+    "groups": [
+      {
+        "name": "Chat Messages",
+        "tokens": 197828
+      },
+      {
+        "name": "Tools",
+        "tokens": 9627
+      },
+      {
+        "name": "System Prompt",
+        "tokens": 4398
+      },
+      {
+        "name": "Subagents",
+        "tokens": 3014
+      },
+      {
+        "name": "Skills",
+        "tokens": 2583
+      },
+      {
+        "name": "Plugins",
+        "tokens": 1582
+      }
+    ]
+  },
+  "lastTurn": {
+    "input": 589,
+    "output": 810,
+    "cacheRead": 269432,
+    "cacheWrite": 0
+  },
+  "quota": {
+    "pct": 1,
+    "reset": 1797792340000,
+    "pool": "Claude"
+  },
+  "pools": [
+    {
+      "name": "Claude",
+      "families": [
+        "Claude Opus 5.5",
+        "Claude Sonnet 5.5"
+      ],
+      "pct": 1,
+      "reset": 1797792340000
+    },
+    {
+      "name": "Gemini · Orchestrator",
+      "families": [
+        "Gemini Neon",
+        "Gemini Carbon",
+        "Gemini Helium",
+        "Gemini Hydrogen",
+        "Orchestrator"
+      ],
+      "pct": 0.93632895,
+      "reset": 1797788264000
+    }
+  ],
+  "plan": {
+    "name": "Google AI Ultra",
+    "promptCredits": 500,
+    "flowCredits": 100,
+    "monthlyPromptCredits": 50000,
+    "monthlyFlowCredits": 150000
+  },
+  "accountAt": 1797774585275,
+  "task": {
+    "status": "running",
+    "runningSince": 1797773410279,
+    "lastDoneAt": 0,
+    "steps": 242
+  },
+  "unread": [],
+  "thresholds": {
+    "warn": 0.85,
+    "danger": 0.95
+  },
+  "enhanced": {
+    "enabled": false,
+    "port": 0,
+    "windows": 0,
+    "error": ""
+  },
+  "error": ""
+}

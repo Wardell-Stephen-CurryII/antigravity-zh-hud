@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>用量面板</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="/pane.css">
+</head>
+<body>
+  <main>
+    <section id="card"><div class="zh-card"><div class="zh-muted">正在读取…</div></div></section>
+
+    <section class="box" id="enhanced">
+      <div class="box-head">增强模式</div>
+      <div id="enh-status" class="muted">检测中…</div>
+      <div id="enh-help" class="help" hidden>
+        界面汉化、窗口内悬浮面板和对话小红点需要用<b>增强模式</b>启动 Antigravity：
+        退出 Antigravity 后，打开「应用程序」里的 <b>Antigravity 中文增强</b>（安装脚本会创建），
+        或在终端运行：
+        <pre id="launch-cmd"></pre>
+      </div>
+    </section>
+
+    <section class="box">
+      <div class="box-head">提醒设置</div>
+      <label class="opt"><input type="checkbox" id="opt-enabled"> 任务结束 / 等你确认时播放提示音</label>
+      <label class="opt">通知横幅
+        <select id="opt-banner">
+          <option value="background">仅当 Antigravity 不在前台时</option>
+          <option value="always">总是</option>
+          <option value="never">从不</option>
+        </select>
+      </label>
+      <label class="opt"><input type="checkbox" id="opt-hud"> 显示窗口内悬浮面板（增强模式）</label>
+      <label class="opt"><input type="checkbox" id="opt-translate"> 界面汉化（增强模式）</label>
+      <div class="btns">
+        <button id="test-done">试听：任务结束</button>
+        <button id="test-ask">试听：等你确认</button>
+      </div>
+      <div class="muted tiny">电脑静音或音量为 0 时不会出声。</div>
+    </section>
+  </main>
+  <script src="/card.js"></script>
+  <script src="/pane.js"></script>
+</body>
+</html>

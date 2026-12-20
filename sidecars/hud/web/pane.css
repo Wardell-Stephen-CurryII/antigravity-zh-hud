@@ -1,0 +1,32 @@
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--background, #f7f7f8); color: var(--foreground, #1d1f21); }
+body { font: 12px/1.5 var(--font-family, -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif); }
+main { padding: 14px; display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
+#card, .box {
+  background: var(--card, #fff);
+  border: 1px solid var(--card-border, rgba(0, 0, 0, .08));
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.box { display: flex; flex-direction: column; gap: 8px; }
+.box-head { font-weight: 600; font-size: 13px; }
+.muted { color: var(--muted-foreground, #7a828a); }
+.tiny { font-size: 11px; }
+.help { font-size: 12px; color: var(--muted-foreground, #7a828a); }
+.help pre {
+  white-space: pre-wrap; word-break: break-all; margin: 6px 0 0; padding: 6px 8px; border-radius: 6px;
+  background: color-mix(in srgb, var(--foreground, #888) 7%, transparent);
+  font: 11px/1.4 var(--editor-font-family, ui-monospace, Menlo, monospace); color: var(--foreground, #1d1f21);
+}
+.opt { display: flex; align-items: center; gap: 8px; }
+.opt select { margin-left: auto; font: inherit; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+button {
+  font: inherit; padding: 4px 10px; border-radius: 7px; cursor: pointer;
+  border: 1px solid var(--card-border, rgba(0, 0, 0, .12));
+  background: color-mix(in srgb, var(--foreground, #888) 5%, transparent); color: inherit;
+}
+button:hover { background: color-mix(in srgb, var(--foreground, #888) 10%, transparent); }
+.ok { color: #1f9d63; }
+.warn { color: #d48a1e; }

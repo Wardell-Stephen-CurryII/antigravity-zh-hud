@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>zh-hud preview</title>
+<style>
+  :root { --background:#f7f7f8; --foreground:#1d1f21; --card:#fff; --muted-foreground:#6b7280; --card-border:rgba(0,0,0,.08); }
+  body.dark { --background:#17181a; --foreground:#e6e6e6; --card:#212226; --muted-foreground:#9aa0a6; --card-border:rgba(255,255,255,.1); }
+  body { margin:0; font:13px -apple-system,sans-serif; background:var(--background); color:var(--foreground); display:flex; height:100vh; }
+  nav { width:240px; border-right:1px solid var(--card-border); padding:12px; display:flex; flex-direction:column; gap:4px; }
+  nav a { display:block; padding:6px 8px; border-radius:6px; color:inherit; text-decoration:none; }
+  nav a:hover { background:rgba(127,127,127,.12); }
+  main { flex:1; padding:20px; }
+  button { margin:4px; }
+  .markdown { border:1px dashed #aaa; padding:8px; margin-top:12px; }
+</style>
+</head>
+<body>
+  <nav>
+    <div>Projects</div>
+    <a href="/conversation/e195e280-2ef3-4433-8377-fda6708989c8">Antigravity Plugin Development Plan</a>
+    <a href="/conversation/6d636d16-e1eb-4d07-917c-6c2132018465">AI Editing System Architecture</a>
+    <a href="/conversation/00000000-0000-0000-0000-000000000003">Another one</a>
+    <div>Scheduled Tasks</div>
+    <div>Settings</div>
+  </nav>
+  <main>
+    <h3>New Conversation</h3>
+    <button title="Copy link">Copy</button><button>Cancel</button><button>Always allow</button>
+    <input placeholder="Ask anything...">
+    <div>5 minutes ago</div>
+    <div>Some untranslated label</div>
+    <div class="markdown">Settings (inside chat markdown: must stay English)</div>
+    <p><button onclick="document.body.classList.toggle('dark')">toggle dark</button>
+       <button onclick="bump()">simulate task done</button></p>
+  </main>
+<script>
+  window.__ZH_HUD_CFG__ = { hud: { enabled: true }, translate: { enabled: true } };
+  window.__zhHudEmit = (s) => console.log('emit', s);
+</script>
+<script>
+  // Load the dictionary synchronously so i18n.js sees it.
+  const x = new XMLHttpRequest(); x.open('GET', '../i18n/zh-CN.json', false); x.send(); window.__ZH_HUD_DICT__ = JSON.parse(x.responseText);
+</script>
+<script src="../sidecars/hud/web/card.js"></script>
+<script src="../sidecars/hud/web/i18n.js"></script>
+<script src="../sidecars/hud/web/hud.js"></script>
+<script>
+  let data;
+  fetch('sample-usage.json').then((r) => r.json()).then((d) => {
+    data = d;
+    data.unread = [{ id: '6d636d16-e1eb-4d07-917c-6c2132018465', kind: 'done', at: Date.now() - 60000, title: 'AI Editing System Architecture' }];
+    window.__zhHud.update(data);
+  });
+  function bump() {
+    data.unread = [{ id: '00000000-0000-0000-0000-000000000003', kind: 'ask', at: Date.now(), title: 'Another one' }, ...data.unread];
+    data.context.pct = 0.9; data.context.used = 756000;
+    window.__zhHud.update(JSON.parse(JSON.stringify(data)));
+  }
+</script>
+</body>
+</html>

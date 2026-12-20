@@ -1,0 +1,25 @@
+{
+  "zh-hud-task-done": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./scripts/notify.sh done",
+        "timeout": 5
+      }
+    ]
+  },
+  "zh-hud-ask-question": {
+    "PreToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/notify.sh ask",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
