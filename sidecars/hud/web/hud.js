@@ -8,6 +8,8 @@
   const emit = (o) => { try { window.__zhHudEmit && window.__zhHudEmit(JSON.stringify(o)); } catch (e) {} };
   const timers = [];
   const every = (fn, ms) => timers.push(setInterval(fn, ms));
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  const sig = ac ? { signal: ac.signal } : undefined;
   let host, root, pill, pillContent, panel, dots, badgeEl;
   // Skip DOM writes when nothing visible changed (keeps animations/hover stable).
   const sameHtml = (el, html) => {
@@ -30,8 +32,33 @@
     return ids ? ids[ids.length - 1].toLowerCase() : '';
   }
 
+  function currentModelLabel() {
+    const els = document.querySelectorAll('[data-testid="model-selector-trigger"][data-model-selected="true"]');
+    for (const el of els) {
+      if (el.offsetParent === null) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      const lbl = (el.getAttribute('data-model-label') || '').trim();
+      if (lbl) return lbl;
+    }
+    return '';
+  }
+
+  let stateTimer = 0;
+  function scheduleState() {
+    clearTimeout(stateTimer);
+    stateTimer = setTimeout(() => reportState(false), 120);
+  }
+
   function reportState(force) {
-    const st = { type: 'state', conv: currentConv(), focused: document.hasFocus(), visible: document.visibilityState === 'visible', href: location.pathname };
+    const st = {
+      type: 'state',
+      conv: currentConv(),
+      modelLabel: currentModelLabel(),
+      focused: document.hasFocus(),
+      visible: document.visibilityState === 'visible',
+      href: location.pathname,
+    };
     const key = JSON.stringify(st);
     if (!force && key === lastState) return;
     lastState = key;
@@ -146,7 +173,7 @@
     syncTheme();
     let pos = loadPos();
     applyPos(pos);
-    window.addEventListener('resize', () => applyPos(pos));
+    window.addEventListener('resize', () => applyPos(pos), sig);
 
     const wrap = root.querySelector('.wrap');
     wrap.addEventListener('mouseenter', () => {
@@ -172,12 +199,12 @@
       if (!drag.moved) { drag.moved = true; setExpanded(false); pill.classList.add('dragging'); }
       pos = { right: drag.r - dx, bottom: drag.b - dy };
       applyPos(pos);
-    }, true);
+    }, ac ? { capture: true, signal: ac.signal } : true);
     window.addEventListener('mouseup', () => {
       if (!drag) return;
       if (drag.moved) { localStorage.setItem('zhHudPos', JSON.stringify(pos)); pill.classList.remove('dragging'); }
       drag = null;
-    }, true);
+    }, ac ? { capture: true, signal: ac.signal } : true);
 
     panel.addEventListener('keydown', (e) => {
       if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-conv]')) { e.preventDefault(); e.target.closest('[data-conv]').click(); }
@@ -286,11 +313,14 @@
     update(d) { data = d; render(); drawDots(); },
     destroy() {
       timers.forEach(clearInterval);
+      clearTimeout(stateTimer);
+      if (ac) ac.abort();
       if (host) host.remove();
       host = null;
       delete window.__zhHud;
     },
-    debug() { return { conv: currentConv(), data }; },
+    debug() { return { conv: currentConv(), modelLabel: currentModelLabel(), data }; },
+    report() { reportState(true); },
     expand(v) { setExpanded(v !== false); },
   };
 
@@ -304,7 +334,10 @@
   every(drawDots, 700);
   every(() => { if (data) render(); }, 30000);
   every(() => { if (expanded && panel) C.tick(panel); }, 1000);
-  window.addEventListener('focus', () => reportState(true));
-  window.addEventListener('blur', () => reportState(true));
-  document.addEventListener('visibilitychange', () => reportState(true));
+  window.addEventListener('focus', () => reportState(true), sig);
+  window.addEventListener('blur', () => reportState(true), sig);
+  window.addEventListener('popstate', scheduleState, sig);
+  document.addEventListener('visibilitychange', () => reportState(true), sig);
+  document.addEventListener('click', scheduleState, ac ? { capture: true, passive: true, signal: ac.signal } : true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') scheduleState(); }, ac ? { capture: true, passive: true, signal: ac.signal } : true);
 })();

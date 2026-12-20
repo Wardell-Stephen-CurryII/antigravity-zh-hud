@@ -124,7 +124,7 @@ class Session {
     this.injector = injector;
     this.id = 0;
     this.pending = new Map();
-    this.state = { conv: '', focused: false, visible: false };
+    this.state = { conv: '', modelLabel: '', focused: false, visible: false };
     this.lastPush = '';
     this.bundleVersion = '';
     this.ws = new MiniWS(target.webSocketDebuggerUrl, {
@@ -160,8 +160,14 @@ class Session {
       let data;
       try { data = JSON.parse(msg.params.payload); } catch { return; }
       if (data.type === 'state') {
-        this.state = { conv: data.conv || '', focused: !!data.focused, visible: !!data.visible, href: data.href || '' };
-        this.lastPush = ''; // force a fresh push for the new conversation
+        this.state = {
+          conv: data.conv || '',
+          modelLabel: data.modelLabel || '',
+          focused: !!data.focused,
+          visible: !!data.visible,
+          href: data.href || '',
+        };
+        this.lastPush = ''; // force a fresh push for the new conversation/model
       }
       this.injector.onPageEvent(this, data);
     }

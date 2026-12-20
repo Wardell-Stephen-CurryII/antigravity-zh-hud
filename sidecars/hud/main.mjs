@@ -15,7 +15,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync, openSync, readSync, c
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { contextFrom, fetchAccount, fetchConversations, isWaiting, lastGenerator, quotaFor } from './lib/ls.mjs';
+import { contextFrom, fetchAccount, fetchConversations, isWaiting, lastGenerator, quotaFor, resolveModelByLabel } from './lib/ls.mjs';
 import { Injector } from './lib/cdp.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -63,7 +63,7 @@ const lastHookAsk = new Map();    // conv -> ts of the hook's ask event
 let account = null;
 let accountAt = 0;
 let accountTimer = null;
-let viewing = { conv: '', focused: false, visible: false, at: 0 };
+let viewing = { conv: '', modelLabel: '', focused: false, visible: false, at: 0 };
 let lastError = '';
 const startedAt = Date.now();
 
@@ -199,22 +199,33 @@ function pickConversation(convId) {
   return best;
 }
 
-async function usage(convId) {
+async function usage(convId, uiModelLabel = '') {
   const c = pickConversation(convId);
   let ctx = null;
   if (c) {
-    try { ctx = contextFrom(await lastGenerator(c.id, c.stepCount)); }
+    try { ctx = contextFrom(await lastGenerator(c)); }
     catch (e) { lastError = `上下文读取失败: ${e.message}`; }
   }
+  let model = ctx?.model || null;
+  if (model && !model.label && model.id && account?.models.has(model.id)) {
+    model = { id: model.id, label: account.models.get(model.id).label };
+  }
+  // When the live window viewing this conversation has a model selected in its
+  // composer picker (e.g., switched before sending the next message), prefer
+  // that model so the HUD immediately displays the active model & its quota.
+  const exactConv = !!(c && convId && convId === c.id);
+  const uiModel = (exactConv || !c) && uiModelLabel ? resolveModelByLabel(account, uiModelLabel) : null;
+  if (uiModel) model = uiModel;
+
   const cfg = config();
   const status = !c ? 'none' : waiting.has(c.id) ? 'waiting' : c.status === 'running' ? 'running' : 'idle';
   return {
     now: Date.now(),
     conversation: c ? { id: c.id, title: c.title, guessed: !convId || convId !== c.id } : null,
-    model: ctx?.model || null,
+    model,
     context: ctx?.context || null,
     lastTurn: ctx?.lastTurn || null,
-    quota: account ? quotaFor(account, ctx?.model) : null,
+    quota: account ? quotaFor(account, model) : null,
     pools: account?.pools || [],
     limits: account?.limits || [],
     quotaNote: account?.quotaNote || '',
@@ -249,7 +260,10 @@ function bundle() {
   const body = [read(files[0]), read(files[1]), read(files[2])].join('\n;\n');
   const version = createHash('sha1').update(body + dict + JSON.stringify(cfg)).digest('hex').slice(0, 12);
   const source = `(() => {
-  if (window.__zhHudVersion === ${JSON.stringify(version)}) return;
+  if (window.__zhHudVersion === ${JSON.stringify(version)}) {
+    try { window.__zhHud && window.__zhHud.report && window.__zhHud.report(); } catch (e) {}
+    return;
+  }
   try { window.__zhHud && window.__zhHud.destroy && window.__zhHud.destroy(); } catch (e) {}
   try { window.__zhI18n && window.__zhI18n.destroy && window.__zhI18n.destroy(); } catch (e) {}
   window.__zhHudVersion = ${JSON.stringify(version)};
@@ -269,8 +283,19 @@ let missingDirty = false;
 
 function onPageEvent(session, data) {
   if (data.type === 'state') {
-    viewing = { conv: data.conv || '', focused: !!data.focused, visible: !!data.visible, at: Date.now() };
+    viewing = {
+      conv: data.conv || '',
+      modelLabel: data.modelLabel || '',
+      focused: !!data.focused,
+      visible: !!data.visible,
+      at: Date.now(),
+    };
     if (viewing.conv && viewing.focused && viewing.visible) clearUnread(viewing.conv, 'done');
+    const stateKey = `${viewing.conv}|${viewing.modelLabel}`;
+    if (session._stateKey !== stateKey) {
+      session._stateKey = stateKey;
+      pushSession(session).catch(() => {});
+    }
   } else if (data.type === 'seen' && data.conv) {
     clearUnread(data.conv);
   } else if (data.type === 'missing' && Array.isArray(data.strings)) {
@@ -283,12 +308,28 @@ function onPageEvent(session, data) {
 }
 
 const injector = new Injector({ bundle, onPageEvent, log });
+const pushing = new Set();
+
+async function pushSession(s) {
+  if (!s || !s.ws.open || !s.bundleVersion || pushing.has(s)) return;
+  pushing.add(s);
+  try { await s.push(await usage(s.state.conv, s.state.modelLabel)); }
+  catch (e) { log('push failed', e.message); }
+  finally { pushing.delete(s); }
+}
 
 async function pushAll() {
+  for (const s of injector.sessions.values()) await pushSession(s);
+}
+
+function sessionModelFor(convId) {
+  let fallback = '';
   for (const s of injector.sessions.values()) {
-    if (!s.ws.open || !s.bundleVersion) continue;
-    try { await s.push(await usage(s.state.conv)); } catch (e) { log('push failed', e.message); }
+    if (!s.ws.open || s.state.conv !== convId) continue;
+    if (s.state.focused && s.state.modelLabel) return s.state.modelLabel;
+    if (!fallback && s.state.modelLabel) fallback = s.state.modelLabel;
   }
+  return fallback;
 }
 
 // ---------------------------------------------------------------------------
@@ -323,7 +364,12 @@ for (const [route, [file, type]] of Object.entries(STATIC)) {
   app.api(route, () => new Response(readFileSync(join(WEB, file), 'utf8'), { contentType: type, headers: { 'Cache-Control': 'no-store' } }), 'GET');
 }
 
-app.api('/api/usage', (data) => usage(data.conversationId || ''), 'GET');
+app.api('/api/usage', (data) => {
+  const id = data.conversationId || '';
+  if (id) return usage(id, sessionModelFor(id));
+  const active = viewing.conv && convs.has(viewing.conv) ? viewing.conv : '';
+  return usage(active, active ? sessionModelFor(active) : '');
+}, 'GET');
 
 app.api('/api/status', () => ({
   startedAt,

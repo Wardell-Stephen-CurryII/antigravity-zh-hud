@@ -73,7 +73,7 @@ export async function isWaiting(convId, stepCount) {
 // Context window (last generator metadata), cached per conversation
 // ---------------------------------------------------------------------------
 
-const genCache = new Map(); // convId -> {count, last, stepCount}
+const genCache = new Map(); // convId -> {count, last, stepCount, lastModified, settled}
 
 async function genAt(convId, offset) {
   const res = await rpc('GetCascadeTrajectoryGeneratorMetadata', {
@@ -84,32 +84,75 @@ async function genAt(convId, offset) {
 }
 
 /** Last chat-model generator metadata of a conversation (cheap incremental fetch). */
-export async function lastGenerator(convId, stepCount) {
+export async function lastGenerator(convOrId, legacyStepCount) {
+  const conv = typeof convOrId === 'string'
+    ? { id: convOrId, stepCount: num(legacyStepCount), lastModified: 0, status: '' }
+    : convOrId;
+  const convId = conv?.id;
+  if (!convId) return null;
+  const stepCount = num(conv.stepCount);
+  const lastModified = num(conv.lastModified);
+  const running = conv.status === 'running';
+
   let c = genCache.get(convId);
-  if (c && c.stepCount === stepCount) return c.last;
+  // Only freeze the cache once idle and settled (>3s past lastModified) with
+  // unchanged stepCount + lastModified. While a turn is running, stepCount
+  // increments BEFORE the new turn's generatorMetadata is appended (and the
+  // tail entry can also update in place as streaming finishes).
+  if (
+    c && !running && c.settled
+    && c.stepCount === stepCount
+    && c.lastModified === lastModified
+  ) {
+    return c.last;
+  }
   if (c && stepCount < c.stepCount) { genCache.delete(convId); c = undefined; } // reverted
+
   let count = c?.count || 0;
+  let last = c?.last || null;
   let list = [];
-  if (count > 0) {
-    list = await genAt(convId, count);
-    if (list.length) count += list.length;
-  } else {
+  let needProbe = count <= 0;
+
+  if (!needProbe) {
+    // Re-read from count - 1 to catch both appended entries and in-place
+    // updates to the latest generatorMetadata item.
+    const off = Math.max(0, count - 1);
+    list = await genAt(convId, off);
+    if (list.length > 0) {
+      count = off + list.length;
+    } else if (off > 0) {
+      // Trajectory shrank or was reset: fall back to a fresh backward probe.
+      needProbe = true;
+      count = 0;
+      last = null;
+    }
+  }
+
+  if (needProbe) {
     // Unknown count: probe backwards from stepCount so long conversations do
-    // not transfer every prompt section ever sent.
+    // not transfer every prompt section ever sent. Keep backing off until we
+    // see an actual chatModel entry (skipping trailing auxiliary metadata).
     let back = 2;
-    let hi = Math.max(1, stepCount);
+    const hi = Math.max(1, stepCount);
+    let totalCount = 0;
     for (;;) {
       const off = Math.max(0, hi - back);
       list = await genAt(convId, off);
-      if (list.length || off === 0) { count = off + list.length; break; }
+      if (list.length) totalCount = Math.max(totalCount, off + list.length);
+      if (list.some((x) => x?.chatModel) || off === 0) {
+        count = totalCount || (off + list.length);
+        break;
+      }
       back *= 2;
     }
   }
-  let last = c?.last || null;
+
   for (let i = list.length - 1; i >= 0; i--) {
     if (list[i]?.chatModel) { last = list[i].chatModel; break; }
   }
-  genCache.set(convId, { count, last, stepCount });
+
+  const settled = !running && lastModified > 0 && (Date.now() - lastModified > 3000);
+  genCache.set(convId, { count, last, stepCount, lastModified, settled });
   if (genCache.size > 50) genCache.delete(genCache.keys().next().value);
   return last;
 }
@@ -300,6 +343,72 @@ function groupFor(summary, m) {
   if (g) return g;
   const head = fam.split(/\s+/)[0];
   return groups.find((x) => head && x.displayName.toLowerCase().includes(head)) || null;
+}
+
+const EFFORT_ALIASES = {
+  none: 'none', '无': 'none',
+  minimal: 'minimal', '极低': 'minimal', '最低': 'minimal',
+  low: 'low', '低': 'low',
+  medium: 'medium', '中': 'medium', '中等': 'medium',
+  high: 'high', '高': 'high',
+  xhigh: 'xhigh', 'extra high': 'xhigh', extra: 'xhigh', '极高': 'xhigh', '超高': 'xhigh',
+  max: 'max', '最大': 'max',
+  thinking: 'thinking', '思考': 'thinking',
+};
+const EFFORT_PAT = '(?:extra\\s+high|xhigh|minimal|medium|thinking|none|low|high|extra|max|极高|超高|极低|最低|中等|最大|思考|无|低|中|高)';
+const PAREN_EFFORT_RE = new RegExp(`^(.*?)\\s*\\((${EFFORT_PAT})(?:\\s+thinking)?\\)\\s*$`, 'i');
+const SPACE_EFFORT_RE = new RegExp(`^(.*?)\\s+(${EFFORT_PAT})\\s*$`, 'i');
+
+function parseModelLabel(raw) {
+  // Drop optional trailing context-window suffix like " · 1M" / " · 200k" / " · Standard".
+  const clean = String(raw || '').replace(/\s*[·•]\s*(?:\d+(?:\.\d+)?\s*[kKmM]|standard|extended|标准|扩展)\s*$/i, '').trim();
+  if (!clean) return { clean: '', base: '', effort: '' };
+  let m = clean.match(PAREN_EFFORT_RE);
+  if (m) return { clean, base: m[1].trim(), effort: EFFORT_ALIASES[m[2].toLowerCase().replace(/\s+/g, ' ')] || '' };
+  m = clean.match(SPACE_EFFORT_RE);
+  if (m) return { clean, base: m[1].trim(), effort: EFFORT_ALIASES[m[2].toLowerCase().replace(/\s+/g, ' ')] || '' };
+  return { clean, base: clean, effort: '' };
+}
+
+/** Resolve a UI model-picker label (EN or ZH, e.g. "Gemini Neon Extra High") to an account model. */
+export function resolveModelByLabel(account, rawLabel) {
+  if (!account || !rawLabel) return null;
+  const parsed = parseModelLabel(rawLabel);
+  if (!parsed.clean) return null;
+  const cleanLo = parsed.clean.toLowerCase();
+  const baseLo = parsed.base.toLowerCase();
+
+  for (const [id, v] of account.models.entries()) {
+    if (v.label.toLowerCase() === cleanLo) return { id, label: v.label };
+  }
+  let familyHit = null;
+  for (const [id, v] of account.models.entries()) {
+    const vp = parseModelLabel(v.label);
+    if (vp.base.toLowerCase() !== baseLo && v.family.toLowerCase() !== baseLo) continue;
+    if (parsed.effort && vp.effort === parsed.effort) return { id, label: v.label };
+    if (!familyHit) familyHit = { id, label: v.label };
+  }
+  if (familyHit) return familyHit;
+
+  if (/^orchestrator\b/i.test(parsed.clean)) {
+    for (const [id, v] of account.models.entries()) {
+      if (!/^orchestrator\b/i.test(v.label)) continue;
+      const inner = v.label.match(/\(([^)]+)\)/)?.[1];
+      if (inner && cleanLo.includes(inner.toLowerCase())) return { id, label: v.label };
+      if (!familyHit) familyHit = { id, label: v.label };
+    }
+    if (familyHit) return familyHit;
+  }
+
+  let best = null;
+  for (const [id, v] of account.models.entries()) {
+    const fam = v.family.toLowerCase();
+    if (!fam || fam.length < 4 || !cleanLo.includes(fam)) continue;
+    const vp = parseModelLabel(v.label);
+    const score = fam.length * 10 + (parsed.effort && vp.effort === parsed.effort ? 5 : 0);
+    if (!best || score > best.score) best = { id, label: v.label, score };
+  }
+  return best ? { id: best.id, label: best.label } : null;
 }
 
 /** Quota entry for the model a conversation uses; falls back by label. */
