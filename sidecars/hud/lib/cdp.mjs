@@ -18,7 +18,7 @@ const ACTIVE_PORT_FILE = join(homedir(), 'Library', 'Application Support', 'Anti
 // Minimal WebSocket client (RFC 6455, text frames only)
 // ---------------------------------------------------------------------------
 
-class MiniWS {
+export class MiniWS {
   constructor(url, { onMessage, onClose }) {
     const u = new URL(url);
     this.onMessage = onMessage;

@@ -21,6 +21,8 @@
 
   const done = new WeakMap();     // text node -> translated value we set
   const doneAttr = new WeakMap(); // element -> {attr: translated}
+  const orig = new WeakMap();     // node -> original text / {attr: original}
+  const touched = new Set();      // WeakRefs of nodes we changed (for destroy/restore)
   const missing = new Set();
   const reported = new Set();
 
@@ -49,7 +51,12 @@
     if (!v || done.get(node) === v) return;
     if (skipped(node.parentElement)) return;
     const r = lookup(v);
-    if (r !== null && r !== v) { done.set(node, r); node.nodeValue = r; }
+    if (r !== null && r !== v) {
+      done.set(node, r);
+      orig.set(node, v);
+      touched.add(new WeakRef(node));
+      node.nodeValue = r;
+    }
   }
 
   function doAttrs(el) {
@@ -64,6 +71,10 @@
       if (r !== null && r !== v) {
         if (!rec) { rec = {}; doneAttr.set(el, rec); }
         rec[a] = r;
+        const o = orig.get(el) || {};
+        if (!(a in o)) o[a] = v;
+        orig.set(el, o);
+        touched.add(new WeakRef(el));
         el.setAttribute(a, r);
       }
     }
@@ -125,6 +136,7 @@
 
   // Report untranslated UI strings so the dictionary can be completed.
   const flushMissing = setInterval(() => {
+    if (touched.size > 5000) for (const ref of touched) { const n = ref.deref(); if (!n || !n.isConnected) touched.delete(ref); }
     if (!missing.size) return;
     const list = [...missing];
     missing.clear();
@@ -133,7 +145,22 @@
   }, 5000);
 
   window.__zhI18n = {
-    destroy() { mo.disconnect(); clearInterval(flushMissing); delete window.__zhI18n; },
+    destroy() {
+      mo.disconnect();
+      clearInterval(flushMissing);
+      // Put the English text back so a new version (or "off") starts clean.
+      for (const ref of touched) {
+        const n = ref.deref();
+        if (!n || !n.isConnected) continue;
+        if (n.nodeType === 3) { if (n.nodeValue === done.get(n)) n.nodeValue = orig.get(n); }
+        else {
+          const o = orig.get(n) || {}, rec = doneAttr.get(n) || {};
+          for (const a of Object.keys(o)) if (n.getAttribute(a) === rec[a]) n.setAttribute(a, o[a]);
+        }
+      }
+      touched.clear();
+      delete window.__zhI18n;
+    },
     lookup,
     rescan() { walk(document.body); },
   };

@@ -16,7 +16,10 @@
   let lastState = '';
 
   function currentConv() {
-    const ids = (location.pathname + ' ' + location.hash + ' ' + location.search).match(UUID);
+    // Hub routes look like /c/<conversationId>?project=<projectId>&tab=...
+    const m = location.pathname.match(/\/c\/([0-9a-f-]{36})/i);
+    if (m) return m[1].toLowerCase();
+    const ids = location.pathname.match(UUID);
     return ids ? ids[ids.length - 1].toLowerCase() : '';
   }
 
@@ -208,7 +211,8 @@
       if (!el) continue;
       const r = el.getBoundingClientRect();
       if (r.width < 20 || r.height < 8 || r.bottom < 0 || r.top > window.innerHeight) continue;
-      html.push(`<span class="sdot ${u.kind === 'ask' ? 'ask' : ''}" data-id="${u.id}" style="left:${Math.round(r.right - 12)}px;top:${Math.round(r.top + r.height / 2)}px"></span>`);
+      // Left padding of the sidebar row, like Codex's unread dot.
+      html.push(`<span class="sdot ${u.kind === 'ask' ? 'ask' : ''}" data-id="${u.id}" style="left:${Math.round(r.left + 6)}px;top:${Math.round(r.top + r.height / 2)}px"></span>`);
     }
     const next = html.join('');
     if (dots.__html !== next) { dots.innerHTML = next; dots.__html = next; }
@@ -224,6 +228,7 @@
       delete window.__zhHud;
     },
     debug() { return { conv: currentConv(), data }; },
+    expand(v) { setExpanded(v !== false); },
   };
 
   function start() {
