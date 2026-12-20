@@ -81,8 +81,8 @@ cd antigravity-zh-hud
 {
   "enabled": true,
   "sound": {
-    "done": "/System/Library/Sounds/Glass.aiff",
-    "ask": "/System/Library/Sounds/Ping.aiff",
+    "done": "assets/sounds/task-done.wav",
+    "ask": "assets/sounds/need-input.wav",
     "volume": 1
   },
   "banner": "background",

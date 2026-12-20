@@ -33,6 +33,23 @@
         <input type="checkbox" class="switch" id="opt-enabled">
       </label>
       <div class="row">
+        <span class="row-t"><label class="row-n" for="opt-sound-done">完成音效</label><span class="row-d">轻快旋律更长更清脆，不易漏听</span></span>
+        <span class="select"><select id="opt-sound-done">
+          <option value="assets/sounds/task-done.wav">轻快旋律（默认）</option>
+          <option value="/System/Library/Sounds/Hero.aiff">Hero（明亮）</option>
+          <option value="/System/Library/Sounds/Glass.aiff">Glass（轻柔）</option>
+          <option value="/System/Library/Sounds/Ping.aiff">Ping（短促）</option>
+        </select></span>
+      </div>
+      <div class="row">
+        <span class="row-t"><label class="row-n" for="opt-volume">提示音量</label><span class="row-d">电脑静音时不会出声</span></span>
+        <span class="select"><select id="opt-volume">
+          <option value="1.4">偏大 (140%)</option>
+          <option value="1">标准 (100%)</option>
+          <option value="0.65">轻柔 (65%)</option>
+        </select></span>
+      </div>
+      <div class="row">
         <span class="row-t"><label class="row-n" for="opt-banner">通知横幅</label><span class="row-d">系统通知何时弹出</span></span>
         <span class="select"><select id="opt-banner">
           <option value="background">仅在后台时</option>

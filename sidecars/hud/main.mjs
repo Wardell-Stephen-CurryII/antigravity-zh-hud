@@ -33,7 +33,7 @@ const readJson = (p, fb) => { try { return JSON.parse(readFileSync(p, 'utf8')); 
 
 const DEFAULT_CONFIG = {
   enabled: true,
-  sound: { done: '/System/Library/Sounds/Glass.aiff', ask: '/System/Library/Sounds/Ping.aiff', volume: 1 },
+  sound: { done: 'assets/sounds/task-done.wav', ask: 'assets/sounds/need-input.wav', volume: 1 },
   banner: 'background',
   hud: { enabled: true, contextWarn: 0.85, contextDanger: 0.95 },
   translate: { enabled: true },

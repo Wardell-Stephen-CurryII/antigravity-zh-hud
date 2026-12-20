@@ -5,6 +5,13 @@
   // Card tokens first, so pane.css (linked earlier) can still refine them.
   document.head.insertBefore(style, document.head.firstChild);
 
+  function syncTheme() {
+    const t = C.detectTheme(document.documentElement);
+    if (document.documentElement.dataset.theme !== t) document.documentElement.dataset.theme = t;
+  }
+  syncTheme();
+  new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+
   const params = new URLSearchParams(window.__ANTIGRAVITY_SIDECAR_SEARCH__ || location.search);
   const conv = () => window.sidecar?.conversationId || params.get('conversationId') || '';
   const sfetch = (...a) => (window.sidecar?.fetch ? window.sidecar.fetch(...a) : fetch(...a));
@@ -95,6 +102,10 @@
       $('opt-banner').value = cfg.banner || 'background';
       $('opt-hud').checked = cfg.hud?.enabled !== false;
       $('opt-translate').checked = cfg.translate?.enabled !== false;
+      const doneSound = cfg.sound?.done || 'assets/sounds/task-done.wav';
+      if ([...$('opt-sound-done').options].some((o) => o.value === doneSound)) $('opt-sound-done').value = doneSound;
+      const vol = String(cfg.sound?.volume ?? 1);
+      if ([...$('opt-volume').options].some((o) => o.value === vol)) $('opt-volume').value = vol;
     } catch {}
     try {
       const st = await getJson('/api/status');
@@ -103,6 +114,8 @@
   }
   const save = (patch) => postJson('/api/config', { patch }).then(() => toast('已保存')).catch((e) => toast('保存失败：' + e.message, true));
   $('opt-enabled').addEventListener('change', (e) => save({ enabled: e.target.checked }));
+  $('opt-sound-done').addEventListener('change', (e) => save({ sound: { done: e.target.value } }));
+  $('opt-volume').addEventListener('change', (e) => save({ sound: { volume: Number(e.target.value) } }));
   $('opt-banner').addEventListener('change', (e) => save({ banner: e.target.value }));
   $('opt-hud').addEventListener('change', (e) => save({ hud: { enabled: e.target.checked } }));
   $('opt-translate').addEventListener('change', (e) => save({ translate: { enabled: e.target.checked } }));

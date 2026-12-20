@@ -54,9 +54,9 @@ fi
 
 # ---- sound (skipped when the Mac is muted) ------------------------------------
 if [ "$KIND" = "ask" ]; then
-  SOUND="$(cfg '.sound.ask' /System/Library/Sounds/Ping.aiff)"
+  SOUND="$(cfg '.sound.ask' assets/sounds/need-input.wav)"
 else
-  SOUND="$(cfg '.sound.done' /System/Library/Sounds/Glass.aiff)"
+  SOUND="$(cfg '.sound.done' assets/sounds/task-done.wav)"
 fi
 VOLUME="$(cfg '.sound.volume' 1)"
 case "$SOUND" in

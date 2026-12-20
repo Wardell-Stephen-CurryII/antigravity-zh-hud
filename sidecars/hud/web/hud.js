@@ -41,27 +41,34 @@
   const HUD_CSS = `
   :host{all:initial}
   .wrap{position:fixed;z-index:2147483000;font:12px/1.4 var(--zh-font);color:var(--zh-fg);-webkit-font-smoothing:antialiased;
-    --hud-glass:color-mix(in srgb,color-mix(in srgb,var(--zh-surface) 94%,var(--zh-fg)) 84%,transparent);
-    --hud-edge:color-mix(in srgb,var(--zh-fg) 11%,transparent)}
-  .pill{position:relative;display:flex;align-items:center;gap:8px;height:30px;padding:0 11px 0 11px;border-radius:15px;cursor:grab;user-select:none;-webkit-user-select:none;white-space:nowrap;
-    background:var(--hud-glass);backdrop-filter:blur(20px) saturate(1.8);-webkit-backdrop-filter:blur(20px) saturate(1.8);
+    --hud-glass:color-mix(in srgb,color-mix(in srgb,var(--zh-surface) 95%,var(--zh-fg)) 88%,transparent);
+    --hud-edge:color-mix(in srgb,var(--zh-fg) 13%,transparent)}
+  :host([data-theme="light"]) .wrap{
+    --hud-glass:color-mix(in srgb,var(--zh-surface) 94%,transparent);
+    --hud-edge:rgb(0 0 0 / .11)}
+  .pill{position:relative;display:flex;align-items:center;gap:8px;height:31px;padding:0 12px;border-radius:16px;cursor:grab;user-select:none;-webkit-user-select:none;white-space:nowrap;
+    background:var(--hud-glass);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);
     border:1px solid var(--hud-edge);
-    box-shadow:0 1px 0 0 color-mix(in srgb,var(--zh-fg) 5%,transparent) inset,0 8px 24px -8px rgb(0 0 0 / .45),0 2px 6px -2px rgb(0 0 0 / .25);
+    box-shadow:0 1px 0 0 color-mix(in srgb,var(--zh-fg) 7%,transparent) inset,0 8px 24px -8px rgb(0 0 0 / .45),0 2px 6px -2px rgb(0 0 0 / .22);
     font-size:11.5px;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:.01em;
     transition:border-color .2s,box-shadow .2s,transform .2s cubic-bezier(.2,.8,.2,1)}
-  .wrap:hover .pill{border-color:color-mix(in srgb,var(--zh-fg) 18%,transparent)}
+  .wrap:hover .pill{border-color:color-mix(in srgb,var(--zh-c5h) 38%,var(--hud-edge));
+    box-shadow:0 1px 0 0 color-mix(in srgb,var(--zh-fg) 9%,transparent) inset,0 10px 28px -8px rgb(0 0 0 / .5),0 2px 8px -2px rgb(0 0 0 / .26)}
   .pill.dragging{cursor:grabbing;transform:scale(1.03);box-shadow:0 14px 34px -10px rgb(0 0 0 / .55),0 2px 6px -2px rgb(0 0 0 / .3)}
   .zh-pm{display:inline-flex;align-items:center;gap:5px}
   .zh-pl{color:var(--zh-muted);font-weight:400}
   .zh-pm b{font-weight:600}
-  .zh-pq{display:inline-flex;align-items:center;gap:4px}
-  .zh-pq+.zh-pq{margin-left:5px}
-  .zh-pq:not(.zh-bind) b.zh-ok-t{color:var(--zh-fg2);font-weight:500}
+  .zh-pq{display:inline-flex;align-items:center;gap:4px;padding:1px 6px;border-radius:99px;border:1px solid transparent}
+  .zh-pq-w5h{background:color-mix(in srgb,var(--zh-c5h) 10%,transparent);border-color:color-mix(in srgb,var(--zh-c5h) 24%,transparent)}
+  .zh-pq-w7d{background:color-mix(in srgb,var(--zh-c7d) 10%,transparent);border-color:color-mix(in srgb,var(--zh-c7d) 24%,transparent)}
+  .zh-pq+.zh-pq{margin-left:3px}
+  .zh-pq-w5h .zh-pl{color:var(--zh-c5h-t);opacity:.85;font-size:10.5px}
+  .zh-pq-w7d .zh-pl{color:var(--zh-c7d-t);opacity:.85;font-size:10.5px}
   .pc{display:contents}
-  .zh-pdiv{width:1px;height:12px;background:var(--zh-line);flex:none}
+  .zh-pdiv{width:1px;height:13px;background:var(--zh-line);flex:none}
   .zh-preset{display:inline-flex;align-items:center;gap:3px;color:var(--zh-muted);font-weight:400;margin-left:-1px}
   .zh-pdot{position:relative;width:7px;height:7px;border-radius:50%;background:color-mix(in srgb,var(--zh-muted) 70%,transparent);flex:none}
-  .zh-pdot.zh-run{background:var(--zh-blue)}
+  .zh-pdot.zh-run{background:var(--zh-c5h)}
   .zh-pdot.zh-ask{background:var(--zh-amber)}
   .zh-pdot.zh-run::after,.zh-pdot.zh-ask::after{content:"";position:absolute;inset:0;border-radius:50%;background:inherit;animation:zhPing 1.8s cubic-bezier(0,0,.2,1) infinite}
   .zh-pdot.zh-ask::after{animation-duration:1.1s}
@@ -73,10 +80,10 @@
   .pill.bounce.ask::before{border-color:var(--zh-amber)}
   .pill.warn{border-color:color-mix(in srgb,var(--zh-amber) 55%,transparent);background:color-mix(in srgb,var(--zh-amber) 9%,var(--hud-glass))}
   .pill.danger{border-color:color-mix(in srgb,var(--zh-red) 70%,transparent);background:color-mix(in srgb,var(--zh-red) 12%,var(--hud-glass))}
-  .panel{position:absolute;right:0;width:360px;max-width:calc(100vw - 24px);overflow:auto;overscroll-behavior:contain;border-radius:14px;
+  .panel{position:absolute;right:0;width:392px;max-width:calc(100vw - 24px);overflow:auto;overscroll-behavior:contain;border-radius:14px;
     background:var(--hud-glass);backdrop-filter:blur(28px) saturate(1.8);-webkit-backdrop-filter:blur(28px) saturate(1.8);
     border:1px solid var(--hud-edge);
-    box-shadow:0 1px 0 0 color-mix(in srgb,var(--zh-fg) 5%,transparent) inset,0 24px 56px -16px rgb(0 0 0 / .6),0 8px 20px -8px rgb(0 0 0 / .35);
+    box-shadow:0 1px 0 0 color-mix(in srgb,var(--zh-fg) 6%,transparent) inset,0 24px 56px -16px rgb(0 0 0 / .62),0 8px 20px -8px rgb(0 0 0 / .35);
     opacity:0;transform:translateY(6px) scale(.97);pointer-events:none;visibility:hidden;
     transition:opacity .16s ease,transform .2s cubic-bezier(.2,.8,.2,1),visibility 0s linear .2s;scrollbar-width:thin;scrollbar-color:var(--zh-track) transparent}
   .panel::-webkit-scrollbar{width:10px}
@@ -136,6 +143,7 @@
     pill.append(pillContent, badgeEl);
     pill.addEventListener('animationend', (e) => { if (e.animationName === 'zhBounce') pill.classList.remove('bounce'); });
     (document.body || document.documentElement).appendChild(host);
+    syncTheme();
     let pos = loadPos();
     applyPos(pos);
     window.addEventListener('resize', () => applyPos(pos));
@@ -227,8 +235,15 @@
     prevNewest = Math.max(prevNewest, newest) || newest || 1;
   }
 
+  function syncTheme() {
+    if (!host) return;
+    const t = C.detectTheme(document.body);
+    if (host.getAttribute('data-theme') !== t) host.setAttribute('data-theme', t);
+  }
+
   function render() {
     if (!pill) return;
+    syncTheme();
     const show = CFG.hud?.enabled !== false;
     root.querySelector('.wrap').style.display = show ? '' : 'none';
     const ph = C.renderPill(data);
