@@ -446,7 +446,7 @@ function onPageEvent(session, data) {
     clearUnread(data.conv);
   } else if (data.type === 'missing' && Array.isArray(data.strings)) {
     for (const s of data.strings.slice(0, 500)) {
-      if (typeof s === 'string' && s.length <= 120 && missing.size < 5000 && !missing.has(s)) { missing.add(s); missingDirty = true; }
+      if (typeof s === 'string' && s.length <= 220 && missing.size < 5000 && !missing.has(s)) { missing.add(s); missingDirty = true; }
     }
   } else if (data.type === 'log') {
     log('[page]', String(data.msg).slice(0, 500));

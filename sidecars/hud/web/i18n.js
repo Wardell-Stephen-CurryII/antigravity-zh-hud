@@ -33,29 +33,57 @@
   let destroyed = false;
 
   // -------------------------------------------------------------------------
-  // 1. Serve the official Chinese catalog instead of the English one
+  // 1. Serve the official Chinese catalog (patched with our D.catalog fixes)
   // -------------------------------------------------------------------------
+  const ownCat = D.catalog || {};
+  function patchCatalog(zh) {
+    if (!zh || typeof zh !== 'object') return zh;
+    for (const id of Object.keys(ownCat)) {
+      const m = ownCat[id];
+      if (typeof m !== 'string' || !m) continue;
+      zh[id] = zh[id] && typeof zh[id] === 'object' ? Object.assign({}, zh[id], { message: m }) : { message: m };
+    }
+    return zh;
+  }
+
   const CAT_EN = /\/i18n\/en\.json$/;
+  const CAT_ZH = /\/i18n\/zh-CN\.json$/;
   const realFetch = (window.fetch && window.fetch.__zhOrig) || window.fetch;
+  function patchCatalogResponse(resp) {
+    if (!resp || !resp.ok || typeof Response !== 'function') return resp;
+    return resp.clone().json().then(
+      (json) => new Response(JSON.stringify(patchCatalog(json)), {
+        status: resp.status,
+        statusText: resp.statusText,
+        headers: { 'content-type': 'application/json; charset=utf-8' },
+      }),
+      () => resp,
+    );
+  }
   function zhFetch(input, init) {
-    let zhUrl = null;
+    let zhUrl = null, isZhDirect = false;
     try {
       const raw = typeof input === 'string' ? input
         : input instanceof URL ? input.href
           : input && typeof input.url === 'string' && (!input.method || input.method === 'GET') ? input.url : null;
       if (raw) {
         const u = new URL(raw, location.href);
-        if (u.origin === location.origin && CAT_EN.test(u.pathname)) {
-          u.pathname = u.pathname.replace(CAT_EN, '/i18n/zh-CN.json');
-          zhUrl = u.href;
+        if (u.origin === location.origin) {
+          if (CAT_EN.test(u.pathname)) {
+            u.pathname = u.pathname.replace(CAT_EN, '/i18n/zh-CN.json');
+            zhUrl = u.href;
+          } else if (CAT_ZH.test(u.pathname)) {
+            isZhDirect = true;
+          }
         }
       }
     } catch (e) {}
+    if (isZhDirect) return realFetch.apply(window, arguments).then(patchCatalogResponse);
     if (!zhUrl) return realFetch.apply(window, arguments);
     const args = arguments;
     // Fall back to the original (English) request if zh-CN is unavailable.
     return realFetch.call(window, zhUrl, init).then(
-      (r) => (r && r.ok ? r : realFetch.apply(window, args)),
+      (r) => (r && r.ok ? patchCatalogResponse(r) : realFetch.apply(window, args)),
       () => realFetch.apply(window, args));
   }
   zhFetch.__zhOrig = realFetch;
@@ -64,15 +92,20 @@
   // -------------------------------------------------------------------------
   // Catalog loading (cached on window: survives bundle hot reloads)
   // -------------------------------------------------------------------------
-  const BUILD = 4; // bump when the catalog -> dictionary conversion changes
+  const BUILD = 6; // bump when the catalog -> dictionary conversion changes
+  const CAT_KEY = `${BUILD}:${Object.keys(ownCat).length}`;
   const store = window.__zhHudCatalog || (window.__zhHudCatalog = {});
   function loadCatalogs() {
-    if (store.data) return Promise.resolve(store.data);
+    if (store.data) {
+      patchCatalog(store.data.zh);
+      return Promise.resolve(store.data);
+    }
     if (!store.promise) {
       const get = (loc) => realFetch.call(window, `${location.origin}/i18n/${loc}.json`, { credentials: 'same-origin' })
         .then((r) => { if (!r.ok) throw new Error(`${loc}: HTTP ${r.status}`); return r.json(); });
       store.promise = Promise.all([get('en'), get('zh-CN')]).then(([en, zh]) => {
         if (!en || !zh || typeof en !== 'object' || typeof zh !== 'object' || !Object.keys(zh).length) throw new Error('invalid catalog');
+        patchCatalog(zh);
         store.data = { en, zh };
         return store.data;
       }).catch((e) => { store.promise = null; throw e; });
@@ -106,8 +139,25 @@
   }
 
   // -------------------------------------------------------------------------
-  // 2. chrome.i18n.getMessage -> Chinese (for pages loaded in English)
+  // 2. chrome.i18n.getMessage -> Chinese (also normalizes English surface args)
   // -------------------------------------------------------------------------
+  const SUB_ZH = {
+    'remote': '远程',
+    'remote agents': '远程智能体',
+    'remote agent': '远程智能体',
+    'remote control': '远程控制',
+    'this computer': '此计算机',
+    'local': '本地',
+    'knowledge work': '知识工作',
+    'software engineering': '软件工程',
+  };
+  const trSub = (v) => {
+    if (typeof v !== 'string') return v;
+    const hit = SUB_ZH[v.trim().toLowerCase()];
+    return hit !== undefined ? hit : v;
+  };
+  const tidyCjkSpaces = (s) => s.replace(/([\u4e00-\u9fff])\s+(远程智能体|远程控制|远程|本地|此计算机)\s+([\u4e00-\u9fff])/g, '$1$2$3');
+
   let wrapped = null, wrappedOn = null, mode = 'pending';
   function wrapGetMessage(zh) {
     const i18n = window.chrome && window.chrome.i18n;
@@ -117,7 +167,10 @@
     while (orig.__zhOrig) orig = orig.__zhOrig; // stale wrapper of an old version
     const fn = function (id, subs, opts) {
       const e = zh[id];
-      if (e && typeof e.message === 'string') { try { return fmt(e, subs, opts); } catch (x) {} }
+      if (e && typeof e.message === 'string') {
+        const zhSubs = Array.isArray(subs) ? subs.map(trSub) : subs !== undefined && subs !== null ? trSub(subs) : subs;
+        try { return tidyCjkSpaces(fmt(e, zhSubs, opts)); } catch (x) {}
+      }
       return orig.apply(this, arguments);
     };
     fn.__zhOrig = orig;
@@ -255,7 +308,7 @@
     }
   }
   function buildOfficial(en, zh) {
-    if (store.dict && store.dictBuild === BUILD) return store.dict;
+    if (store.dict && store.dictKey === CAT_KEY) return store.dict;
     const out = { exact: Object.create(null), lower: Object.create(null), buckets: new Map(), patterns: 0, cand: new Map(), ambiguous: new Set() };
     for (const id of Object.keys(en)) {
       const e = en[id] && en[id].message, z = zh[id] && zh[id].message;
@@ -276,7 +329,7 @@
     delete out.cand;
     out.exactCount = Object.keys(out.exact).length;
     store.dict = out;
-    store.dictBuild = BUILD;
+    store.dictKey = CAT_KEY;
     return out;
   }
 
@@ -328,6 +381,8 @@
   const reported = new Set();
   const cache = new Map();        // normalized text -> translation | null
 
+  const PROSE_STOP = /\b(the|and|for|your|with|from|that|this|what|when|where|which|without|into|can|will|are|not|how|of|in|on|to)\b/i;
+
   function matchOfficial(t) {
     const tryList = (list) => {
       if (!list) return null;
@@ -335,13 +390,22 @@
         if (p.need && t.indexOf(p.need) < 0) continue; // cheap prefilter
         const m = p.re.exec(t);
         if (!m) continue;
-        return p.parts.map((x) => {
+        let abort = false;
+        const built = p.parts.map((x) => {
           if (typeof x !== 'number') return x;
           const v = m[x];
-          // Nested UI strings (e.g. "Mode: $MODE$") in the captured value.
-          if (!p.nums[x - 1]) { const n = official.exact[v]; if (n !== undefined) return n; }
+          // Nested UI strings (e.g. "Mode: $MODE$" or "... for $SURFACE$ conversations")
+          if (!p.nums[x - 1]) {
+            const vl = v.toLowerCase();
+            const n = official.exact[v] ?? ownExact[v] ?? official.lower[vl] ?? ownLower[vl] ?? SUB_ZH[vl];
+            if (n !== undefined) return n;
+            // Prevent short single-verb templates ("Configure $NAME$") from
+            // turning full untranslated English sentences into half-Chinese Chinglish.
+            if (v.trim().split(/\s+/).length >= 3 && PROSE_STOP.test(v)) { abort = true; return v; }
+          }
           return v;
         }).join('');
+        if (!abort) return tidyCjkSpaces(built);
       }
       return null;
     };
@@ -357,12 +421,19 @@
     if (official && (r = official.lower[l]) !== undefined) return r;
     if ((r = ownLower[l]) !== undefined) return r;
     if (official && (r = matchOfficial(t)) !== null) {
-      // e.g. "已工作 3m" (app-formatted duration) -> own patterns finish it.
-      if (/[A-Za-z]/.test(r)) for (const [re, rep] of ownPatterns) if (re.test(r)) return r.replace(re, rep);
+      // e.g. "已工作 3m" or "控制 remote 对话的权限。" -> own patterns finish it.
+      if (/[A-Za-z]/.test(r)) {
+        let cur = r;
+        for (const [re, rep] of ownPatterns) if (re.test(cur)) cur = cur.replace(re, rep);
+        return cur;
+      }
       return r;
     }
-    for (const [re, rep] of ownPatterns) if (re.test(t)) return t.replace(re, rep);
-    return null;
+    let hit = false, cur = t;
+    for (const [re, rep] of ownPatterns) {
+      if (re.test(cur)) { cur = cur.replace(re, rep); hit = true; }
+    }
+    return hit ? cur : null;
   }
 
   function lookup(s) {
@@ -374,7 +445,7 @@
       if (r === undefined) r = null;
       if (cache.size > 20000) cache.clear();
       cache.set(t, r);
-      if (r === null && t.length >= 2 && t.length <= 60 && /^[A-Za-z][A-Za-z0-9 '’&,.:;?!\-()+/%…]*$/.test(t) && /[a-z]/.test(t) && !reported.has(t)) missing.add(t);
+      if (r === null && t.length >= 2 && t.length <= 200 && /[A-Za-z]{3,}/.test(t) && /[a-z]/.test(t) && !reported.has(t)) missing.add(t);
     }
     if (r === null) return null;
     const lead = s.match(/^\s*/)[0], trail = s.match(/\s*$/)[0];
@@ -477,6 +548,7 @@
   let catalog = null;
   function useCatalog(data) {
     if (destroyed || catalog) return;
+    patchCatalog(data.zh);
     catalog = data;
     try { official = buildOfficial(data.en, data.zh); } catch (e) { official = null; }
     cache.clear();
