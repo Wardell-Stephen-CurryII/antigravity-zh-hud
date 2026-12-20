@@ -418,47 +418,19 @@
   }
 
   // ---- public API --------------------------------------------------------------
+  // When the user clicks Antigravity's own built-in system notification, clear
+  // the unread dot / Dock badge for that conversation right away.
   if (window.nativeNotifications && typeof window.nativeNotifications.onClicked === 'function') {
     try {
       unsubNotifClick = window.nativeNotifications.onClicked((payload) => {
-        const id = payload?.zhHudConv || payload?.cascadeId || '';
-        if (!id) return;
-        emit({ type: 'seen', conv: id });
-        // Antigravity's built-in M3e handler navigates via TanStack Router when
-        // payload.cascadeId is set; fall back after 180ms if route didn't move.
-        setTimeout(() => {
-          reportState(true);
-          if (currentConv() !== String(id).toLowerCase()) openConv(id);
-        }, 180);
+        const id = payload?.cascadeId || '';
+        if (id) emit({ type: 'seen', conv: id });
       });
     } catch (e) {}
   }
 
   window.__zhHud = {
     update(d) { data = d; render(); drawDots(); },
-    notify(opts) {
-      try {
-        const title = String(opts?.title || 'Antigravity');
-        const body = String(opts?.body || '');
-        const conv = String(opts?.conv || '');
-        const silent = opts?.silent !== false;
-        if (window.nativeNotifications && typeof window.nativeNotifications.send === 'function') {
-          window.nativeNotifications.send({
-            title,
-            body,
-            silent,
-            payload: conv ? { cascadeId: conv, zhHudConv: conv } : { zhHudTest: true },
-          });
-          return true;
-        }
-        if (typeof Notification === 'function' && Notification.permission === 'granted') {
-          const n = new Notification(title, { body, silent });
-          if (conv) n.onclick = () => { window.focus(); openConv(conv); };
-          return true;
-        }
-      } catch (e) {}
-      return false;
-    },
     flashBadge(count, durationMs) {
       if (typeof navigator.setAppBadge !== 'function') return false;
       clearTimeout(flashTimer);
@@ -466,15 +438,6 @@
       syncDockBadge();
       flashTimer = setTimeout(() => { flashDockCount = 0; syncDockBadge(); }, Math.max(800, Number(durationMs) || 4000));
       return true;
-    },
-    openNotificationPrefs() {
-      try {
-        if (window.nativeNotifications && typeof window.nativeNotifications.openSystemPreferences === 'function') {
-          window.nativeNotifications.openSystemPreferences();
-          return true;
-        }
-      } catch (e) {}
-      return false;
     },
     destroy() {
       timers.forEach(clearInterval);

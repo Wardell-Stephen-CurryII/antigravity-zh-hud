@@ -286,24 +286,11 @@ export class Injector {
     }
   }
 
-  #pickSession(convId = '') {
-    let first = null;
+  #pickSession() {
     for (const s of this.sessions.values()) {
-      if (!s.ws.open || !s.bundleVersion) continue;
-      if (convId && s.state.conv === convId) return s;
-      if (!first) first = s;
+      if (s.ws.open && s.bundleVersion) return s;
     }
-    return first;
-  }
-
-  /** Send ONE native macOS notification through Antigravity's own IPC bridge. */
-  async notify(opts) {
-    const s = this.#pickSession(opts?.conv || '');
-    if (!s) return false;
-    try {
-      const r = await s.eval(`window.__zhHud && window.__zhHud.notify(${JSON.stringify(opts || {})})`);
-      return r?.result?.value === true;
-    } catch { return false; }
+    return null;
   }
 
   /** Temporarily flash a Dock badge count (for the side-pane test button). */
@@ -312,16 +299,6 @@ export class Injector {
     if (!s) return false;
     try {
       const r = await s.eval(`window.__zhHud && window.__zhHud.flashBadge(${Number(count) || 1}, ${Number(durationMs) || 4000})`);
-      return r?.result?.value === true;
-    } catch { return false; }
-  }
-
-  /** Open macOS System Settings -> Notifications via Antigravity's native bridge. */
-  async openNotificationPrefs() {
-    const s = this.#pickSession();
-    if (!s) return false;
-    try {
-      const r = await s.eval('window.__zhHud && window.__zhHud.openNotificationPrefs()');
       return r?.result?.value === true;
     } catch { return false; }
   }

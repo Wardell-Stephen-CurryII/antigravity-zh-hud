@@ -16,7 +16,6 @@
 |---|:---:|:---:|
 | 任务结束提示音（成功或失败都用同一种） | ✅ | ✅ |
 | 「Agent 等你确认」提示音（提问、命令或权限待批准） | ✅ | ✅ |
-| Antigravity 不在前台时弹系统通知横幅 | ✅ | ✅（官方图标 + 点击跳回对应对话） |
 | macOS 底部程序坞（Dock）未读红点数字角标（`⌘Tab` 同步） | — | ✅ |
 | 侧边「用量面板」（对话标题栏 `+` 菜单里打开） | ✅ | ✅ |
 | 界面汉化 | — | ✅ |
@@ -56,7 +55,7 @@ cd antigravity-zh-hud
 
 ### 普通启动
 
-插件启用后，提示音和侧边用量面板直接可用。打开面板：在对话标题栏点 `+`，选「用量面板」。面板里还能试听提示音、设置通知横幅何时出现。
+插件启用后，提示音和侧边用量面板直接可用。打开面板：在对话标题栏点 `+`，选「用量面板」。面板里还能试听和切换提示音。
 
 ### 增强模式（界面汉化 + 悬浮胶囊 + 小红点）
 
@@ -86,7 +85,6 @@ cd antigravity-zh-hud
     "ask": "assets/sounds/need-input.wav",
     "volume": 1
   },
-  "banner": "background",
   "dockBadge": true,
   "hud": { "enabled": true, "contextWarn": 0.85, "contextDanger": 0.95 },
   "translate": { "enabled": true }
@@ -94,7 +92,7 @@ cd antigravity-zh-hud
 ```
 
 - `sound.done` / `sound.ask`：任意 `.aiff`、`.wav`、`.mp3` 文件路径。macOS 自带的音效在 `/System/Library/Sounds/`。
-- `banner`：`background` 表示只在 Antigravity 不在前台时弹横幅，`always` 总是弹，`never` 从不弹。
+- `dockBadge`：后台有未读完成或待确认对话时，是否在 macOS 底部程序坞（Dock）图标上显示未读数。
 
 > [!TIP]
 > Antigravity 自己的「设置 → 通知」里也有「启用 Agent 提示音」和「启用 Agent 通知」。如果两边都开，可能会听到两次声音，建议只留一边。

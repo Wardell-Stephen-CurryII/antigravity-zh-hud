@@ -34,7 +34,6 @@ const readJson = (p, fb) => { try { return JSON.parse(readFileSync(p, 'utf8')); 
 const DEFAULT_CONFIG = {
   enabled: true,
   sound: { done: 'assets/sounds/task-done.wav', ask: 'assets/sounds/need-input.wav', volume: 1 },
-  banner: 'background',
   dockBadge: true,
   hud: { enabled: true, contextWarn: 0.85, contextDanger: 0.95 },
   translate: { enabled: true },
@@ -61,9 +60,7 @@ const lastDone = new Map();
 const waiting = new Set();        // root conversation ids waiting for the user
 const unread = new Map();         // root conv id -> {kind, at, title}
 const lastHookAsk = new Map();    // conv -> ts of the hook's ask event
-const lastBannerAt = new Map();   // "kind:conv" -> ts for banner de-dup
 const SEEN_FILE = join(DATA, 'seen.json');
-const ENH_ACTIVE_FILE = join(DATA, 'enhanced_active');
 const seenAt = new Map(Object.entries(readJson(SEEN_FILE, {})).map(([k, v]) => [k, Number(v) || 0]));
 let seenDirty = false;
 let account = null;
@@ -228,55 +225,6 @@ function scheduleAccount(delay = 0, force = false) {
 const EVENTS = join(DATA, 'events.jsonl');
 let eventsPos = 0;
 
-function shouldShowBanner(ev) {
-  if (ev.forceBanner) return true;
-  const mode = config().banner || 'background';
-  if (mode === 'never') return false;
-  if (mode === 'always') return true;
-  return ev.banner === 1 || ev.banner === true || ev.osFront === 0 || ev.osFront === false || !isAppInForeground();
-}
-
-function formatBanner(ev) {
-  const c = ev.conv ? convs.get(ev.conv) : null;
-  const convTitle = String(c?.title || '').trim();
-  const raw = String(ev.text || '').replace(/\s+/g, ' ').trim();
-  const snippet = raw && raw !== convTitle ? raw.slice(0, 72) : '';
-  if (ev.kind === 'ask') {
-    return {
-      title: convTitle ? `等你确认 · ${convTitle}` : 'Antigravity · 等你确认',
-      body: snippet ? `${snippet}（点击跳转处理）` : 'Agent 正在等待你的回复或审批，点击直接跳转',
-    };
-  }
-  if (ev.reason === 'ERROR') {
-    return {
-      title: convTitle ? `任务异常中断 · ${convTitle}` : 'Antigravity · 任务异常中断',
-      body: snippet ? `「${snippet}」执行中断，点击查看详情` : '后台任务执行中断，点击回到该对话',
-    };
-  }
-  return {
-    title: convTitle ? `任务已完成 · ${convTitle}` : 'Antigravity · 任务已完成',
-    body: snippet ? `「${snippet}」已完成，点击查看结果` : '后台任务已执行完毕，点击回到该对话',
-  };
-}
-
-function maybeSendNativeBanner(ev) {
-  if (!injector.status.windows) return;
-  const now = Date.now();
-  if (ev.ts && now - ev.ts > 15_000) return;
-  if (!shouldShowBanner(ev)) return;
-  const isTest = String(ev.conv || '').startsWith('test-');
-  const key = `${ev.kind || 'done'}:${ev.conv || 'none'}`;
-  if (!isTest) {
-    const prev = lastBannerAt.get(key) || 0;
-    if (now - prev < 2500) return;
-    lastBannerAt.set(key, now);
-  }
-  const { title, body } = formatBanner(ev);
-  const conv = isTest ? (viewing.conv || '') : String(ev.conv || '');
-  log('[banner]', title, 'conv=', conv || 'none');
-  injector.notify({ title, body, conv, silent: true }).catch(() => {});
-}
-
 function readEvents(initial = false) {
   let size;
   try { size = statSync(EVENTS).size; } catch { return; }
@@ -292,10 +240,8 @@ function readEvents(initial = false) {
     let ev;
     try { ev = JSON.parse(line); } catch { continue; }
     if (!initial) {
-      const bannerBg = (ev.banner === 1 || ev.banner === true) && (config().banner || 'background') !== 'always';
-      if (ev.osFront === 0 || ev.osFront === false || bannerBg) setOsFrontmostImmediate(false);
+      if (ev.osFront === 0 || ev.osFront === false) setOsFrontmostImmediate(false);
       else if (ev.osFront === 1 || ev.osFront === true) setOsFrontmostImmediate(true);
-      maybeSendNativeBanner(ev);
     }
     const isTest = String(ev.conv || '').startsWith('test-');
     if (!ev.conv || isTest) continue;
@@ -536,10 +482,6 @@ function sessionModelFor(convId) {
 // Loops
 // ---------------------------------------------------------------------------
 
-function syncEnhancedHeartbeat() {
-  try { writeFileSync(ENH_ACTIVE_FILE, injector.status.windows > 0 ? `${Date.now()}\n` : '0\n'); } catch {}
-}
-
 function flushSeen() {
   if (!seenDirty) return;
   seenDirty = false;
@@ -550,11 +492,11 @@ function flushSeen() {
 }
 
 scheduleAccount(0);
-await injector.tick().then(syncEnhancedHeartbeat).catch(() => {});
+await injector.tick().catch(() => {});
 await poll();
 setInterval(poll, 2000);
 setInterval(() => { if (!firstPoll) readEvents(false); }, 400);
-setInterval(() => { injector.tick().then(syncEnhancedHeartbeat).catch((e) => log('tick', e.message)); }, 3000);
+setInterval(() => { injector.tick().catch((e) => log('tick', e.message)); }, 3000);
 setInterval(() => { injector.refreshBundle().catch(() => {}); }, 2000);
 setInterval(() => { pushAll().catch(() => {}); }, 1500);
 setInterval(flushSeen, 2000);
@@ -618,27 +560,9 @@ app.api('/api/test-sound', (data) => {
   return { ok: true };
 }, 'POST');
 
-app.api('/api/test-banner', async () => {
-  const conv = viewing.conv || '';
-  const c = conv ? convs.get(conv) : null;
-  const title = c?.title ? `任务已完成 · ${c.title}` : 'Antigravity · 任务已完成（测试）';
-  const body = '后台任务完成或等你确认时会弹出此通知，点击可直接跳回对应对话';
-  const [notified, badged] = await Promise.all([
-    injector.notify({ title, body, conv, silent: true }),
-    injector.flashDockBadge(Math.max(1, unread.size || 1), 4500),
-  ]);
-  return { ok: notified || badged, notified, badged, enhanced: injector.status.windows > 0 };
-}, 'POST');
-
-app.api('/api/open-notification-prefs', async () => {
-  const opened = await injector.openNotificationPrefs();
-  if (!opened) {
-    try {
-      const p = spawn('open', ['x-apple.systempreferences:com.apple.preference.notifications'], { stdio: 'ignore', detached: true });
-      p.unref();
-    } catch {}
-  }
-  return { ok: true };
+app.api('/api/test-dock-badge', async () => {
+  const badged = await injector.flashDockBadge(Math.max(1, unread.size || 1), 4000);
+  return { ok: badged, enhanced: injector.status.windows > 0 };
 }, 'POST');
 
 app.api('/api/seen', (data) => { if (data.conversationId) clearUnread(data.conversationId); return { ok: true }; }, 'POST');

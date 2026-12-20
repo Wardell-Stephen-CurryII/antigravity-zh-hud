@@ -5,6 +5,5 @@
     "ask": "assets/sounds/need-input.wav",
     "volume": 1
   },
-  "banner": "background",
   "dockBadge": true
 }

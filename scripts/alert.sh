@@ -2,9 +2,8 @@
 # alert.sh <kind> <conversationId> <text> [reason]
 #   kind: done (task finished) | ask (agent is waiting for you)
 # Plays the sound for <kind> unless the Mac is muted, and records the event
-# (including macOS frontmost state) so the HUD sidecar can show a red dot, Dock
-# badge, and official Antigravity native notification. Used by notify.sh (hooks)
-# and by the sidecar.
+# (including macOS frontmost state) so the HUD sidecar can show a sidebar red
+# dot and macOS Dock unread badge. Used by notify.sh (hooks) and by the sidecar.
 
 KIND="${1:-done}"
 CONV="${2:-}"
@@ -44,31 +43,17 @@ cfg() { # cfg <jq-path> <default>
 
 ENABLED="$(cfg '.enabled' true)"
 
-# ---- banner condition: check whether Antigravity is frontmost right now ------
+# ---- check whether Antigravity is frontmost right now ------------------------
 OS_FRONT=0
 FRONT="$(lsappinfo info -only bundleid "$(lsappinfo front 2>/dev/null)" 2>/dev/null)"
 case "$FRONT" in
   *com.google.antigravity*) OS_FRONT=1 ;;
 esac
 
-BANNER="$(cfg '.banner' background)"
-SHOW=0
-case "$BANNER" in
-  always) SHOW=1 ;;
-  never) SHOW=0 ;;
-  *)
-    if [ "$OS_FRONT" = "0" ]; then
-      SHOW=1
-    else
-      SHOW=0
-    fi
-    ;;
-esac
-
-# ---- record the event for the HUD (red dot, Dock badge & native banner) ------
+# ---- record the event for the HUD (sidebar red dot & Dock badge) -------------
 json_escape() { printf '%s' "$1" | head -c 300 | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n\r\t' '   '; }
-printf '{"ts":%s,"kind":"%s","conv":"%s","reason":"%s","banner":%s,"osFront":%s,"text":"%s"}\n' \
-  "$NOW" "$KIND" "$(json_escape "$CONV")" "$(json_escape "$REASON")" "$SHOW" "$OS_FRONT" "$(json_escape "$TEXT")" >> "$DATA/events.jsonl"
+printf '{"ts":%s,"kind":"%s","conv":"%s","reason":"%s","osFront":%s,"text":"%s"}\n' \
+  "$NOW" "$KIND" "$(json_escape "$CONV")" "$(json_escape "$REASON")" "$OS_FRONT" "$(json_escape "$TEXT")" >> "$DATA/events.jsonl"
 if [ "$(wc -l < "$DATA/events.jsonl")" -gt 500 ]; then
   tail -n 200 "$DATA/events.jsonl" > "$DATA/events.jsonl.tmp" && mv "$DATA/events.jsonl.tmp" "$DATA/events.jsonl"
 fi
@@ -93,9 +78,6 @@ if [ "$ENABLED" != "false" ]; then
     afplay -v "$VOLUME" "$SOUND" >/dev/null 2>&1 &
   fi
 fi
-
-# Native banners are delivered exclusively by the HUD sidecar via
-# window.nativeNotifications.send (com.google.antigravity, with click-to-jump).
 
 wait
 exit 0

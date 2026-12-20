@@ -50,17 +50,10 @@
         </select></span>
       </div>
       <div class="row">
-        <span class="row-t"><label class="row-n" for="opt-banner">通知横幅</label><span class="row-d">官方图标系统通知，点击直达对应对话</span></span>
-        <span class="select"><select id="opt-banner">
-          <option value="background">仅在后台时</option>
-          <option value="always">总是</option>
-          <option value="never">从不</option>
-        </select></span>
-      </div>
-      <label class="row" for="opt-dock-badge">
-        <span class="row-t"><span class="row-n">程序坞 (Dock) 红点角标</span><span class="row-d">按未读对话数在底部图标显示红点，看完逐个消除（增强模式）</span></span>
+        <label class="row-t" for="opt-dock-badge"><span class="row-n">程序坞 (Dock) 红点角标</span><span class="row-d">按未读对话数在底部图标显示红点，看完逐个消除（增强模式）</span></label>
+        <span class="btns"><button id="test-dock-badge" class="btn ghost sm" type="button" title="在 Dock 图标上点亮 4 秒红点">测试红点</button></span>
         <input type="checkbox" class="switch" id="opt-dock-badge">
-      </label>
+      </div>
       <div class="row">
         <label class="row-t" for="opt-hud"><span class="row-n">窗口内悬浮胶囊</span><span class="row-d">右下角显示上下文和额度（增强模式）</span></label>
         <span class="btns"><button id="reset-hud-pos" class="btn ghost sm" type="button" title="将悬浮胶囊移回默认右下角位置">重置位置</button></span>
@@ -75,13 +68,6 @@
         <span class="btns">
           <button id="test-done" class="btn sm" type="button">任务结束</button>
           <button id="test-ask" class="btn sm" type="button">等你确认</button>
-        </span>
-      </div>
-      <div class="row">
-        <span class="row-t"><span class="row-n">后台通知与红点测试</span><span class="row-d">若未弹出横幅，请在系统通知里允许 Antigravity</span></span>
-        <span class="btns">
-          <button id="test-banner" class="btn sm" type="button">测试通知</button>
-          <button id="open-notif-prefs" class="btn ghost sm" type="button">系统权限</button>
         </span>
       </div>
     </section>
