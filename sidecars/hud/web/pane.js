@@ -100,6 +100,7 @@
       const cfg = await getJson('/api/config');
       $('opt-enabled').checked = cfg.enabled !== false;
       $('opt-banner').value = cfg.banner || 'background';
+      $('opt-dock-badge').checked = cfg.dockBadge !== false;
       $('opt-hud').checked = cfg.hud?.enabled !== false;
       $('opt-translate').checked = cfg.translate?.enabled !== false;
       const doneSound = cfg.sound?.done || 'assets/sounds/task-done.wav';
@@ -117,6 +118,7 @@
   $('opt-sound-done').addEventListener('change', (e) => save({ sound: { done: e.target.value } }));
   $('opt-volume').addEventListener('change', (e) => save({ sound: { volume: Number(e.target.value) } }));
   $('opt-banner').addEventListener('change', (e) => save({ banner: e.target.value }));
+  $('opt-dock-badge').addEventListener('change', (e) => save({ dockBadge: e.target.checked }));
   $('opt-hud').addEventListener('change', (e) => save({ hud: { enabled: e.target.checked } }));
   $('opt-translate').addEventListener('change', (e) => save({ translate: { enabled: e.target.checked } }));
 
@@ -129,6 +131,19 @@
   }
   $('test-done').addEventListener('click', (e) => testSound(e.currentTarget, 'done'));
   $('test-ask').addEventListener('click', (e) => testSound(e.currentTarget, 'ask'));
+  $('test-banner').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    postJson('/api/test-banner', {})
+      .then((r) => toast(r.enhanced ? '已发送通知并点亮 Dock 红点（4 秒）' : '请先启用增强模式以使用原生通知与 Dock 红点', !r.enhanced))
+      .catch((err) => toast('测试失败：' + err.message, true))
+      .finally(() => setTimeout(() => { btn.disabled = false; }, 800));
+  });
+  $('open-notif-prefs').addEventListener('click', () => {
+    postJson('/api/open-notification-prefs', {})
+      .then(() => toast('已打开系统通知设置'))
+      .catch((err) => toast('打开失败：' + err.message, true));
+  });
   $('copy-cmd').addEventListener('click', () => {
     const text = $('launch-cmd').textContent;
     (navigator.clipboard?.writeText(text) || Promise.reject(new Error('剪贴板不可用')))

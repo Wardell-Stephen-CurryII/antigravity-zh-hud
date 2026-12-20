@@ -23,6 +23,32 @@
   let hoverTimer = 0, leaveTimer = 0;
   let lastUnreadAt = Number(localStorage.getItem('zhHudSeenAt') || 0);
   let lastState = '';
+  let lastDockCount = -1;
+  let flashDockCount = 0;
+  let flashTimer = 0;
+  let unsubNotifClick = null;
+
+  function openConv(id) {
+    if (!id) return;
+    emit({ type: 'seen', conv: id });
+    const el = findConvElements(id)[0];
+    if (el) el.click();
+    else if (/^[0-9a-f-]{36}$/i.test(id)) location.assign('/c/' + encodeURIComponent(id));
+  }
+
+  function syncDockBadge() {
+    if (typeof navigator.setAppBadge !== 'function') return;
+    const on = CFG.dockBadge !== false;
+    const unreadCount = on ? (data?.unread?.length || 0) : 0;
+    const count = Math.max(unreadCount, flashDockCount);
+    if (count === lastDockCount) return;
+    lastDockCount = count;
+    try {
+      if (count > 0) Promise.resolve(navigator.setAppBadge(count)).catch(() => {});
+      else if (typeof navigator.clearAppBadge === 'function') Promise.resolve(navigator.clearAppBadge()).catch(() => {});
+      else Promise.resolve(navigator.setAppBadge(0)).catch(() => {});
+    } catch (e) {}
+  }
 
   function currentConv() {
     // Hub routes look like /c/<conversationId>?project=<projectId>&tab=...
@@ -212,10 +238,7 @@
     panel.addEventListener('click', (e) => {
       const row = e.target.closest('[data-conv]');
       if (!row) return;
-      const id = row.getAttribute('data-conv');
-      emit({ type: 'seen', conv: id });
-      const el = findConvElements(id)[0];
-      if (el) el.click();
+      openConv(row.getAttribute('data-conv'));
     });
     render();
   }
@@ -280,6 +303,7 @@
     pill.classList.toggle('warn', lvl === 'warn');
     pill.classList.toggle('danger', lvl === 'danger');
     updateBadge();
+    syncDockBadge();
     if (expanded) renderPanel();
   }
 
@@ -309,17 +333,76 @@
   }
 
   // ---- public API --------------------------------------------------------------
+  if (window.nativeNotifications && typeof window.nativeNotifications.onClicked === 'function') {
+    try {
+      unsubNotifClick = window.nativeNotifications.onClicked((payload) => {
+        const id = payload?.zhHudConv || payload?.cascadeId || '';
+        if (!id) return;
+        emit({ type: 'seen', conv: id });
+        // Antigravity's built-in M3e handler navigates via TanStack Router when
+        // payload.cascadeId is set; fall back after 180ms if route didn't move.
+        setTimeout(() => {
+          reportState(true);
+          if (currentConv() !== String(id).toLowerCase()) openConv(id);
+        }, 180);
+      });
+    } catch (e) {}
+  }
+
   window.__zhHud = {
     update(d) { data = d; render(); drawDots(); },
+    notify(opts) {
+      try {
+        const title = String(opts?.title || 'Antigravity');
+        const body = String(opts?.body || '');
+        const conv = String(opts?.conv || '');
+        const silent = opts?.silent !== false;
+        if (window.nativeNotifications && typeof window.nativeNotifications.send === 'function') {
+          window.nativeNotifications.send({
+            title,
+            body,
+            silent,
+            payload: conv ? { cascadeId: conv, zhHudConv: conv } : { zhHudTest: true },
+          });
+          return true;
+        }
+        if (typeof Notification === 'function' && Notification.permission === 'granted') {
+          const n = new Notification(title, { body, silent });
+          if (conv) n.onclick = () => { window.focus(); openConv(conv); };
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    },
+    flashBadge(count, durationMs) {
+      if (typeof navigator.setAppBadge !== 'function') return false;
+      clearTimeout(flashTimer);
+      flashDockCount = Math.max(1, Number(count) || 1);
+      syncDockBadge();
+      flashTimer = setTimeout(() => { flashDockCount = 0; syncDockBadge(); }, Math.max(800, Number(durationMs) || 4000));
+      return true;
+    },
+    openNotificationPrefs() {
+      try {
+        if (window.nativeNotifications && typeof window.nativeNotifications.openSystemPreferences === 'function') {
+          window.nativeNotifications.openSystemPreferences();
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    },
     destroy() {
       timers.forEach(clearInterval);
       clearTimeout(stateTimer);
+      clearTimeout(flashTimer);
+      try { unsubNotifClick && unsubNotifClick(); } catch (e) {}
+      unsubNotifClick = null;
       if (ac) ac.abort();
       if (host) host.remove();
       host = null;
       delete window.__zhHud;
     },
-    debug() { return { conv: currentConv(), modelLabel: currentModelLabel(), data }; },
+    debug() { return { conv: currentConv(), modelLabel: currentModelLabel(), dockCount: lastDockCount, data }; },
     report() { reportState(true); },
     expand(v) { setExpanded(v !== false); },
   };

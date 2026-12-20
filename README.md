@@ -16,7 +16,8 @@
 |---|:---:|:---:|
 | 任务结束提示音（成功或失败都用同一种） | ✅ | ✅ |
 | 「Agent 等你确认」提示音（提问、命令或权限待批准） | ✅ | ✅ |
-| Antigravity 不在前台时弹系统通知横幅 | ✅ | ✅ |
+| Antigravity 不在前台时弹系统通知横幅 | ✅ | ✅（官方图标 + 点击跳回对应对话） |
+| macOS 底部程序坞（Dock）未读红点数字角标（`⌘Tab` 同步） | — | ✅ |
 | 侧边「用量面板」（对话标题栏 `+` 菜单里打开） | ✅ | ✅ |
 | 界面汉化 | — | ✅ |
 | 窗口内悬浮胶囊（鼠标悬停展开） | — | ✅ |
@@ -86,6 +87,7 @@ cd antigravity-zh-hud
     "volume": 1
   },
   "banner": "background",
+  "dockBadge": true,
   "hud": { "enabled": true, "contextWarn": 0.85, "contextDanger": 0.95 },
   "translate": { "enabled": true }
 }

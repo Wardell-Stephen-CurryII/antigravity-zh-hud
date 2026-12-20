@@ -35,6 +35,7 @@ const DEFAULT_CONFIG = {
   enabled: true,
   sound: { done: 'assets/sounds/task-done.wav', ask: 'assets/sounds/need-input.wav', volume: 1 },
   banner: 'background',
+  dockBadge: true,
   hud: { enabled: true, contextWarn: 0.85, contextDanger: 0.95 },
   translate: { enabled: true },
 };
@@ -60,6 +61,11 @@ const lastDone = new Map();
 const waiting = new Set();        // root conversation ids waiting for the user
 const unread = new Map();         // root conv id -> {kind, at, title}
 const lastHookAsk = new Map();    // conv -> ts of the hook's ask event
+const lastBannerAt = new Map();   // "kind:conv" -> ts for banner de-dup
+const SEEN_FILE = join(DATA, 'seen.json');
+const ENH_ACTIVE_FILE = join(DATA, 'enhanced_active');
+const seenAt = new Map(Object.entries(readJson(SEEN_FILE, {})).map(([k, v]) => [k, Number(v) || 0]));
+let seenDirty = false;
 let account = null;
 let accountAt = 0;
 let accountTimer = null;
@@ -69,15 +75,42 @@ const startedAt = Date.now();
 
 const rootOf = (c) => (c.parent ? (c.root || c.parent) : c.id);
 
+function markSeen(conv) {
+  if (!conv) return;
+  seenAt.set(conv, Date.now());
+  seenDirty = true;
+}
+
+function anySessionFocused() {
+  for (const s of injector.sessions.values()) {
+    if (s.ws.open && s.state.focused && s.state.visible) return true;
+  }
+  return false;
+}
+
+function isActivelyViewing(conv) {
+  if (!conv) return false;
+  for (const s of injector.sessions.values()) {
+    if (s.ws.open && s.state.conv === conv && s.state.focused && s.state.visible) return true;
+  }
+  return viewing.conv === conv && viewing.focused && viewing.visible && (Date.now() - viewing.at < 10_000);
+}
+
 function markUnread(conv, kind) {
+  if (!conv) return;
+  if (isActivelyViewing(conv)) { markSeen(conv); return; }
   const c = convs.get(conv);
-  if (kind === 'done' && viewing.conv === conv && viewing.focused && viewing.visible) return;
   unread.set(conv, { kind, at: Date.now(), title: c?.title || '' });
+  pushAll().catch(() => {});
 }
 
 function clearUnread(conv, kind) {
+  if (conv) markSeen(conv);
   const u = unread.get(conv);
-  if (u && (!kind || u.kind === kind)) unread.delete(conv);
+  if (u && (!kind || u.kind === kind)) {
+    unread.delete(conv);
+    pushAll().catch(() => {});
+  }
 }
 
 function playAlert(kind, conv, text) {
@@ -112,6 +145,57 @@ function scheduleAccount(delay = 0, force = false) {
 
 const EVENTS = join(DATA, 'events.jsonl');
 let eventsPos = 0;
+
+function shouldShowBanner(ev) {
+  if (ev.forceBanner) return true;
+  const mode = config().banner || 'background';
+  if (mode === 'never') return false;
+  if (mode === 'always') return true;
+  if (ev.banner === 1 || ev.banner === true) return true;
+  if (ev.banner === 0 || ev.banner === false) return false;
+  return !anySessionFocused();
+}
+
+function formatBanner(ev) {
+  const c = ev.conv ? convs.get(ev.conv) : null;
+  const convTitle = String(c?.title || '').trim();
+  const raw = String(ev.text || '').replace(/\s+/g, ' ').trim();
+  const snippet = raw && raw !== convTitle ? raw.slice(0, 72) : '';
+  if (ev.kind === 'ask') {
+    return {
+      title: convTitle ? `等你确认 · ${convTitle}` : 'Antigravity · 等你确认',
+      body: snippet ? `${snippet}（点击跳转处理）` : 'Agent 正在等待你的回复或审批，点击直接跳转',
+    };
+  }
+  if (ev.reason === 'ERROR') {
+    return {
+      title: convTitle ? `任务异常中断 · ${convTitle}` : 'Antigravity · 任务异常中断',
+      body: snippet ? `「${snippet}」执行中断，点击查看详情` : '后台任务执行中断，点击回到该对话',
+    };
+  }
+  return {
+    title: convTitle ? `任务已完成 · ${convTitle}` : 'Antigravity · 任务已完成',
+    body: snippet ? `「${snippet}」已完成，点击查看结果` : '后台任务已执行完毕，点击回到该对话',
+  };
+}
+
+function maybeSendNativeBanner(ev) {
+  if (!injector.status.windows) return;
+  const now = Date.now();
+  if (ev.ts && now - ev.ts > 15_000) return;
+  if (!shouldShowBanner(ev)) return;
+  const isTest = String(ev.conv || '').startsWith('test-');
+  const key = `${ev.kind || 'done'}:${ev.conv || 'none'}`;
+  if (!isTest) {
+    const prev = lastBannerAt.get(key) || 0;
+    if (now - prev < 2500) return;
+    lastBannerAt.set(key, now);
+  }
+  const { title, body } = formatBanner(ev);
+  const conv = isTest ? (viewing.conv || '') : String(ev.conv || '');
+  injector.notify({ title, body, conv, silent: true }).catch(() => {});
+}
+
 function readEvents(initial = false) {
   let size;
   try { size = statSync(EVENTS).size; } catch { return; }
@@ -126,15 +210,22 @@ function readEvents(initial = false) {
     if (!line.trim()) continue;
     let ev;
     try { ev = JSON.parse(line); } catch { continue; }
-    if (ev.reason === 'SIDECAR' || !ev.conv || String(ev.conv).startsWith('test-')) continue;
-    if (ev.kind === 'ask') lastHookAsk.set(ev.conv, ev.ts);
-    if (initial && Date.now() - ev.ts > 2 * 3600_000) continue;
+    if (!initial) maybeSendNativeBanner(ev);
+    const isTest = String(ev.conv || '').startsWith('test-');
+    if (!ev.conv || isTest) continue;
+    if (ev.kind === 'ask' && ev.reason !== 'SIDECAR') lastHookAsk.set(ev.conv, ev.ts);
+    if (ev.reason === 'SIDECAR') continue;
     const c = convs.get(ev.conv);
-    if (c && c.lastView > ev.ts) continue;
+    const seenTs = Math.max(c?.lastView || 0, seenAt.get(ev.conv) || 0);
+    if (initial && (Date.now() - ev.ts > 2 * 3600_000 || seenTs >= ev.ts)) continue;
+    if (!initial && seenTs > ev.ts + 500) continue;
     if (c && c.parent) continue;
-    if (ev.kind === 'ask') { if (c && c.status === 'running') markUnread(ev.conv, 'ask'); }
-    else if (!c || c.status !== 'running') markUnread(ev.conv, 'done');
-    if (ev.kind === 'done') scheduleAccount(2000, true);
+    if (ev.kind === 'ask') {
+      if (!initial || (c && c.status === 'running')) markUnread(ev.conv, 'ask');
+    } else if (!initial || !(c && c.status === 'running' && c.lastUserInput > ev.ts)) {
+      markUnread(ev.conv, 'done');
+    }
+    if (!initial && ev.kind === 'done') scheduleAccount(2000, true);
   }
 }
 
@@ -151,6 +242,8 @@ async function poll() {
     convs = await fetchConversations();
     lastError = '';
     const now = Date.now();
+    const runningRoots = new Set();
+    for (const c of convs.values()) if (c.status === 'running') runningRoots.add(rootOf(c));
     const waitingNow = new Set();
     const checks = [];
     for (const c of convs.values()) {
@@ -163,11 +256,17 @@ async function poll() {
         checks.push(isWaiting(c.id, c.stepCount).then((w) => { if (w) waitingNow.add(rootOf(c)); }).catch(() => {}));
       } else if (prev === 'running') {
         lastDone.set(c.id, now);
-        if (isRoot && c.reason !== 'USER_CANCELED') { markUnread(c.id, 'done'); scheduleAccount(2000, true); }
+        if (isRoot && c.reason !== 'USER_CANCELED' && !runningRoots.has(c.id)) {
+          markUnread(c.id, 'done');
+          scheduleAccount(2000, true);
+        }
       }
       // Viewed in the app after it finished: no dot.
       const u = unread.get(c.id);
-      if (u && c.lastView && c.lastView > u.at + 1000) unread.delete(c.id);
+      if (u && c.lastView && c.lastView > u.at + 1000) clearUnread(c.id);
+    }
+    for (const s of injector.sessions.values()) {
+      if (s.ws.open && s.state.conv && s.state.focused && s.state.visible) clearUnread(s.state.conv);
     }
     await Promise.all(checks);
     for (const id of waitingNow) {
@@ -268,7 +367,7 @@ function bundle() {
   try { window.__zhI18n && window.__zhI18n.destroy && window.__zhI18n.destroy(); } catch (e) {}
   window.__zhHudVersion = ${JSON.stringify(version)};
   window.__ZH_HUD_DICT__ = ${dict};
-  window.__ZH_HUD_CFG__ = ${JSON.stringify({ hud: cfg.hud, translate: cfg.translate })};
+  window.__ZH_HUD_CFG__ = ${JSON.stringify({ dockBadge: cfg.dockBadge !== false, hud: cfg.hud, translate: cfg.translate })};
   try {
 ${body}
   } catch (e) { console.error('[zh-hud]', e); }
@@ -290,7 +389,7 @@ function onPageEvent(session, data) {
       visible: !!data.visible,
       at: Date.now(),
     };
-    if (viewing.conv && viewing.focused && viewing.visible) clearUnread(viewing.conv, 'done');
+    if (viewing.conv && viewing.focused && viewing.visible) clearUnread(viewing.conv);
     const stateKey = `${viewing.conv}|${viewing.modelLabel}`;
     if (session._stateKey !== stateKey) {
       session._stateKey = stateKey;
@@ -336,18 +435,33 @@ function sessionModelFor(convId) {
 // Loops
 // ---------------------------------------------------------------------------
 
+function syncEnhancedHeartbeat() {
+  try { writeFileSync(ENH_ACTIVE_FILE, injector.status.windows > 0 ? String(Date.now()) : '0'); } catch {}
+}
+
+function flushSeen() {
+  if (!seenDirty) return;
+  seenDirty = false;
+  try {
+    const entries = [...seenAt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 200);
+    writeFileSync(SEEN_FILE, JSON.stringify(Object.fromEntries(entries), null, 1));
+  } catch {}
+}
+
 scheduleAccount(0);
+await injector.tick().then(syncEnhancedHeartbeat).catch(() => {});
 await poll();
 setInterval(poll, 2000);
-setInterval(() => { injector.tick().catch((e) => log('tick', e.message)); }, 3000);
+setInterval(() => { if (!firstPoll) readEvents(false); }, 400);
+setInterval(() => { injector.tick().then(syncEnhancedHeartbeat).catch((e) => log('tick', e.message)); }, 3000);
 setInterval(() => { injector.refreshBundle().catch(() => {}); }, 2000);
 setInterval(() => { pushAll().catch(() => {}); }, 1500);
+setInterval(flushSeen, 2000);
 setInterval(() => {
   if (!missingDirty) return;
   missingDirty = false;
   try { writeFileSync(MISSING, JSON.stringify([...missing].sort(), null, 1)); } catch {}
 }, 10_000);
-injector.tick().catch(() => {});
 
 // ---------------------------------------------------------------------------
 // HTTP routes (side pane)
@@ -398,6 +512,29 @@ app.api('/api/test-sound', (data) => {
   const kind = data.kind === 'ask' ? 'ask' : 'done';
   // A unique fake conversation id so the 3 s de-duplication never swallows a test.
   playAlert(kind, `test-${Date.now()}`, kind === 'ask' ? '测试：Agent 正在等你回复' : '测试：任务已结束');
+  return { ok: true };
+}, 'POST');
+
+app.api('/api/test-banner', async () => {
+  const conv = viewing.conv || '';
+  const c = conv ? convs.get(conv) : null;
+  const title = c?.title ? `任务已完成 · ${c.title}` : 'Antigravity · 任务已完成（测试）';
+  const body = '后台任务完成或等你确认时会弹出此通知，点击可直接跳回对应对话';
+  const [notified, badged] = await Promise.all([
+    injector.notify({ title, body, conv, silent: true }),
+    injector.flashDockBadge(Math.max(1, unread.size || 1), 4500),
+  ]);
+  return { ok: notified || badged, notified, badged, enhanced: injector.status.windows > 0 };
+}, 'POST');
+
+app.api('/api/open-notification-prefs', async () => {
+  const opened = await injector.openNotificationPrefs();
+  if (!opened) {
+    try {
+      const p = spawn('open', ['x-apple.systempreferences:com.apple.preference.notifications'], { stdio: 'ignore', detached: true });
+      p.unref();
+    } catch {}
+  }
   return { ok: true };
 }, 'POST');
 

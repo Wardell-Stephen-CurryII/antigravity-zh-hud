@@ -42,36 +42,8 @@ cfg() { # cfg <jq-path> <default>
 }
 
 ENABLED="$(cfg '.enabled' true)"
-[ "$ENABLED" = "false" ] && exit 0
 
-# ---- record the event for the HUD (red dot) ---------------------------------
-json_escape() { printf '%s' "$1" | head -c 300 | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n\r\t' '   '; }
-printf '{"ts":%s,"kind":"%s","conv":"%s","reason":"%s","text":"%s"}\n' \
-  "$NOW" "$KIND" "$(json_escape "$CONV")" "$(json_escape "$REASON")" "$(json_escape "$TEXT")" >> "$DATA/events.jsonl"
-if [ "$(wc -l < "$DATA/events.jsonl")" -gt 500 ]; then
-  tail -n 200 "$DATA/events.jsonl" > "$DATA/events.jsonl.tmp" && mv "$DATA/events.jsonl.tmp" "$DATA/events.jsonl"
-fi
-
-# ---- sound (skipped when the Mac is muted) ------------------------------------
-if [ "$KIND" = "ask" ]; then
-  SOUND="$(cfg '.sound.ask' assets/sounds/need-input.wav)"
-else
-  SOUND="$(cfg '.sound.done' assets/sounds/task-done.wav)"
-fi
-VOLUME="$(cfg '.sound.volume' 1)"
-case "$SOUND" in
-  /*) ;;
-  "") ;;
-  *) SOUND="$ROOT_DIR/$SOUND" ;;
-esac
-
-MUTED="$(osascript -e 'output muted of (get volume settings)' 2>/dev/null)"
-OUTVOL="$(osascript -e 'output volume of (get volume settings)' 2>/dev/null)"
-if [ "$MUTED" != "true" ] && [ "$OUTVOL" != "0" ] && [ -n "$SOUND" ] && [ -f "$SOUND" ]; then
-  afplay -v "$VOLUME" "$SOUND" >/dev/null 2>&1 &
-fi
-
-# ---- banner: only when Antigravity is not in front (configurable) ------------
+# ---- banner condition: check whether Antigravity is frontmost right now ------
 BANNER="$(cfg '.banner' background)"
 SHOW=0
 case "$BANNER" in
@@ -86,7 +58,50 @@ case "$BANNER" in
     ;;
 esac
 
-if [ "$SHOW" = "1" ]; then
+# ---- record the event for the HUD (red dot, Dock badge & native banner) ------
+json_escape() { printf '%s' "$1" | head -c 300 | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n\r\t' '   '; }
+printf '{"ts":%s,"kind":"%s","conv":"%s","reason":"%s","banner":%s,"text":"%s"}\n' \
+  "$NOW" "$KIND" "$(json_escape "$CONV")" "$(json_escape "$REASON")" "$SHOW" "$(json_escape "$TEXT")" >> "$DATA/events.jsonl"
+if [ "$(wc -l < "$DATA/events.jsonl")" -gt 500 ]; then
+  tail -n 200 "$DATA/events.jsonl" > "$DATA/events.jsonl.tmp" && mv "$DATA/events.jsonl.tmp" "$DATA/events.jsonl"
+fi
+
+# ---- sound (skipped when sound is disabled or the Mac is muted) --------------
+if [ "$ENABLED" != "false" ]; then
+  if [ "$KIND" = "ask" ]; then
+    SOUND="$(cfg '.sound.ask' assets/sounds/need-input.wav)"
+  else
+    SOUND="$(cfg '.sound.done' assets/sounds/task-done.wav)"
+  fi
+  VOLUME="$(cfg '.sound.volume' 1)"
+  case "$SOUND" in
+    /*) ;;
+    "") ;;
+    *) SOUND="$ROOT_DIR/$SOUND" ;;
+  esac
+
+  MUTED="$(osascript -e 'output muted of (get volume settings)' 2>/dev/null)"
+  OUTVOL="$(osascript -e 'output volume of (get volume settings)' 2>/dev/null)"
+  if [ "$MUTED" != "true" ] && [ "$OUTVOL" != "0" ] && [ -n "$SOUND" ] && [ -f "$SOUND" ]; then
+    afplay -v "$VOLUME" "$SOUND" >/dev/null 2>&1 &
+  fi
+fi
+
+# ---- fallback banner (only when Enhanced Mode sidecar is NOT connected) ------
+# In Enhanced Mode, the sidecar tails events.jsonl and delivers an official
+# Antigravity native notification with click-to-jump to the conversation.
+ENH_ACTIVE=0
+if [ -f "$DATA/enhanced_active" ]; then
+  read -r ENH_TS < "$DATA/enhanced_active" 2>/dev/null || ENH_TS=0
+  case "$ENH_TS" in
+    ''|*[!0-9]*) ENH_TS=0 ;;
+  esac
+  if [ "$ENH_TS" -gt 0 ] && [ $((NOW - ENH_TS)) -lt 20000 ]; then
+    ENH_ACTIVE=1
+  fi
+fi
+
+if [ "$SHOW" = "1" ] && [ "$ENH_ACTIVE" = "0" ]; then
   if [ "$KIND" = "ask" ]; then
     SUB="Agent 正在等你回复"
   else
