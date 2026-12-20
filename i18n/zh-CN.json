@@ -631,7 +631,59 @@
     "Request Review": "请求审阅",
     "Always Proceed": "始终继续",
     "Agent permissions": "Agent 权限",
-    "Permissions preset": "权限预设"
+    "Permissions preset": "权限预设",
+    "API Keys": "API 密钥",
+    "Action required": "需要处理",
+    "Add Folder": "添加文件夹",
+    "Add inline comment": "添加行内评论",
+    "Analyzed": "已分析",
+    "Artifact Viewer": "工件查看器",
+    "Artifact Viewer header": "工件查看器标题栏",
+    "Artifact updated by agent": "Agent 更新了工件",
+    "CLI Project": "CLI 项目",
+    "Comment (C)": "评论 (C)",
+    "Connection is secure. View site information": "连接安全，查看网站信息",
+    "View site information": "查看网站信息",
+    "Danger Zone": "危险操作",
+    "Delete Project": "删除项目",
+    "Delete project": "删除项目",
+    "Delete plugin": "删除插件",
+    "Dismiss artifact update notice": "关闭工件更新提示",
+    "Edit project name": "编辑项目名称",
+    "Edited": "已编辑",
+    "Editing": "编辑中",
+    "Enable Remote Control": "启用远程控制",
+    "Remote Control": "远程控制",
+    "Enter API key": "输入 API 密钥",
+    "Environment variables": "环境变量",
+    "Expand table": "展开表格",
+    "Five Hour Limit Remaining": "5 小时额度剩余",
+    "Weekly Limit Remaining": "每周额度剩余",
+    "Folders": "文件夹",
+    "Gemini API Key": "Gemini API 密钥",
+    "Needs Input": "需要你的输入",
+    "Network secrets": "网络密钥",
+    "No artifacts generated": "尚未生成工件",
+    "No global environment variables saved yet.": "还没有保存全局环境变量。",
+    "No global network secrets saved yet.": "还没有保存全局网络密钥。",
+    "Other Customizations": "其他自定义",
+    "Permanently delete": "永久删除",
+    "Remove resource": "移除资源",
+    "Scrollable table": "可滚动表格",
+    "Settings for conversations outside of projects.": "项目之外的对话的设置。",
+    "Started": "已开始",
+    "Table options": "表格选项",
+    "Thinking effort": "思考强度",
+    "This site can’t be reached": "无法访问此网站",
+    "Toggle Swarm": "切换群组协作",
+    "Unlock the power of agent swarms.": "解锁多智能体协作的能力。",
+    "Waiting for user input": "等待你的输入",
+    "Work with local agents from another device.": "在其他设备上使用本机的 Agent。",
+    "Yes, allow this time": "是，仅本次允许",
+    "Yes, and always allow '": "是，并始终允许 '",
+    "your Google AI Studio key": "你的 Google AI Studio 密钥",
+    "including": "包括",
+    "New": "新"
   },
   "patterns": [
     [
@@ -937,6 +989,46 @@
     [
       "^Ran (.+)$",
       "已执行：$1"
+    ],
+    [
+      "^Allow (.+)\\?$",
+      "允许「$1」吗？"
+    ],
+    [
+      "^Still thinking, (\\d+) seconds?$",
+      "仍在思考，$1 秒"
+    ],
+    [
+      "^Rules: (\\d+) tokens$",
+      "规则：$1 tokens"
+    ],
+    [
+      "^Open Subagent: (.+)$",
+      "打开子代理：$1"
+    ],
+    [
+      "^Open conversation (.+)$",
+      "打开对话 $1"
+    ],
+    [
+      "^Plugins: (\\d+) tokens$",
+      "插件：$1 tokens"
+    ],
+    [
+      "^Tools: (\\d+) tokens$",
+      "工具：$1 tokens"
+    ],
+    [
+      "^System Prompt: (\\d+) tokens$",
+      "系统提示：$1 tokens"
+    ],
+    [
+      "^Chat Messages: (\\d+) tokens$",
+      "对话：$1 tokens"
+    ],
+    [
+      "^Subagents: (\\d+) tokens$",
+      "子代理：$1 tokens"
     ]
   ]
 }

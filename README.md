@@ -94,6 +94,9 @@ cd antigravity-zh-hud
 - `sound.done` / `sound.ask`：任意 `.aiff`、`.wav`、`.mp3` 文件路径。macOS 自带的音效在 `/System/Library/Sounds/`。
 - `banner`：`background` 表示只在 Antigravity 不在前台时弹横幅，`always` 总是弹，`never` 从不弹。
 
+> [!TIP]
+> Antigravity 自己的「设置 → 通知」里也有「启用 Agent 提示音」和「启用 Agent 通知」。如果两边都开，可能会听到两次声音，建议只留一边。
+
 ## 工作原理
 
 | 部分 | 文件 | 说明 |
@@ -120,6 +123,11 @@ cd antigravity-zh-hud
 
 ```bash
 ./scripts/dev-restart-sidecar.sh   # 改了 sidecar 后端代码后重启 sidecar
+
+# 增强模式下的调试工具
+node dev/cdp-eval.mjs 'document.title'   # 在 Antigravity 窗口里执行 JS
+node dev/cdp-shot.mjs shot.png           # 截取 Antigravity 窗口
+node dev/i18n-todo.mjs                   # 列出收集到但还没翻译的界面文字
 
 # 用示例数据离线预览悬浮面板和翻译效果
 python3 -m http.server 8799 --bind 127.0.0.1
