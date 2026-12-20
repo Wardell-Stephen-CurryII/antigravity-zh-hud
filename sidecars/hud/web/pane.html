@@ -9,37 +9,54 @@
 </head>
 <body>
   <main>
-    <section id="card"><div class="zh-card"><div class="zh-muted">正在读取…</div></div></section>
+    <section id="card" class="surface" aria-live="polite"></section>
 
-    <section class="box" id="enhanced">
-      <div class="box-head">增强模式</div>
-      <div id="enh-status" class="muted">检测中…</div>
+    <h2 class="group-h">增强模式</h2>
+    <section class="surface" id="enhanced">
+      <div class="enh-row">
+        <span id="enh-dot" class="enh-dot"></span>
+        <div class="enh-text">
+          <div id="enh-title" class="enh-title">检测中…</div>
+          <div id="enh-status" class="enh-sub">正在检查 Antigravity 的启动方式</div>
+        </div>
+      </div>
       <div id="enh-help" class="help" hidden>
-        界面汉化、窗口内悬浮面板和对话小红点需要用<b>增强模式</b>启动 Antigravity：
-        退出 Antigravity 后，打开「应用程序」里的 <b>Antigravity 中文增强</b>（安装脚本会创建），
-        或在终端运行：
-        <pre id="launch-cmd"></pre>
+        <p>界面汉化、窗口内悬浮胶囊和对话小红点需要用<b>增强模式</b>启动 Antigravity。退出 Antigravity 后，打开「应用程序」里的 <b>Antigravity 中文增强</b>（安装脚本会创建），或在终端运行：</p>
+        <div class="cmd"><pre id="launch-cmd"></pre><button id="copy-cmd" class="btn ghost sm" type="button">复制</button></div>
       </div>
     </section>
 
-    <section class="box">
-      <div class="box-head">提醒设置</div>
-      <label class="opt"><input type="checkbox" id="opt-enabled"> 任务结束 / 等你确认时播放提示音</label>
-      <label class="opt">通知横幅
-        <select id="opt-banner">
-          <option value="background">仅当 Antigravity 不在前台时</option>
+    <h2 class="group-h">提醒与显示</h2>
+    <section class="surface list">
+      <label class="row" for="opt-enabled">
+        <span class="row-t"><span class="row-n">提示音</span><span class="row-d">任务结束或等你确认时播放</span></span>
+        <input type="checkbox" class="switch" id="opt-enabled">
+      </label>
+      <div class="row">
+        <span class="row-t"><label class="row-n" for="opt-banner">通知横幅</label><span class="row-d">系统通知何时弹出</span></span>
+        <span class="select"><select id="opt-banner">
+          <option value="background">仅在后台时</option>
           <option value="always">总是</option>
           <option value="never">从不</option>
-        </select>
-      </label>
-      <label class="opt"><input type="checkbox" id="opt-hud"> 显示窗口内悬浮面板（增强模式）</label>
-      <label class="opt"><input type="checkbox" id="opt-translate"> 界面汉化（增强模式）</label>
-      <div class="btns">
-        <button id="test-done">试听：任务结束</button>
-        <button id="test-ask">试听：等你确认</button>
+        </select></span>
       </div>
-      <div class="muted tiny">电脑静音或音量为 0 时不会出声。</div>
+      <label class="row" for="opt-hud">
+        <span class="row-t"><span class="row-n">窗口内悬浮胶囊</span><span class="row-d">右下角显示上下文和额度（增强模式）</span></span>
+        <input type="checkbox" class="switch" id="opt-hud">
+      </label>
+      <label class="row" for="opt-translate">
+        <span class="row-t"><span class="row-n">界面汉化</span><span class="row-d">把软件界面翻译成中文（增强模式）</span></span>
+        <input type="checkbox" class="switch" id="opt-translate">
+      </label>
+      <div class="row">
+        <span class="row-t"><span class="row-n">试听提示音</span><span class="row-d">电脑静音或音量为 0 时不会出声</span></span>
+        <span class="btns">
+          <button id="test-done" class="btn sm" type="button">任务结束</button>
+          <button id="test-ask" class="btn sm" type="button">等你确认</button>
+        </span>
+      </div>
     </section>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </main>
   <script src="/card.js"></script>
   <script src="/pane.js"></script>

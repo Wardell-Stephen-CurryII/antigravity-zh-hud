@@ -1,42 +1,60 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <title>zh-hud preview</title>
 <style>
-  :root { --background:#f7f7f8; --foreground:#1d1f21; --card:#fff; --muted-foreground:#6b7280; --card-border:rgba(0,0,0,.08); }
-  body.dark { --background:#17181a; --foreground:#e6e6e6; --card:#212226; --muted-foreground:#9aa0a6; --card-border:rgba(255,255,255,.1); }
-  body { margin:0; font:13px -apple-system,sans-serif; background:var(--background); color:var(--foreground); display:flex; height:100vh; }
-  nav { width:240px; border-right:1px solid var(--card-border); padding:12px; display:flex; flex-direction:column; gap:4px; }
-  nav a { display:block; padding:6px 8px; border-radius:6px; color:inherit; text-decoration:none; }
+  /* Mirrors Antigravity's theme variables (dark is the app default). */
+  :root { --background:#ffffff; --foreground:#18181b; --card:#f6f6f7; --primary:#2f71e3; --muted-foreground:#6b6c72; --card-border:rgb(0 0 0 / 0.08); --success:#3f8f3a; --warning:#c99400; }
+  body.dark { --background:#070708; --foreground:#ffffff; --card:#131317; --primary:#2f71e3; --muted-foreground:#87888f; --card-border:rgb(255 255 255 / 0.08); --success:#7aae66; --warning:#f3c949; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px system-ui,-apple-system,"PingFang SC",sans-serif; background:var(--background); color:var(--foreground); display:flex; height:100vh; overflow:hidden; }
+  nav { width:240px; flex:none; border-right:1px solid var(--card-border); padding:12px; display:flex; flex-direction:column; gap:2px; }
+  nav .h { color:var(--muted-foreground); font-size:12px; padding:12px 8px 4px; }
+  nav a { display:block; padding:7px 8px 7px 18px; border-radius:7px; color:inherit; text-decoration:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   nav a:hover { background:rgba(127,127,127,.12); }
-  main { flex:1; padding:20px; }
-  button { margin:4px; }
-  .markdown { border:1px dashed #aaa; padding:8px; margin-top:12px; }
+  main { flex:1; min-width:0; padding:20px 24px; overflow:auto; }
+  main p.lorem { color:var(--muted-foreground); max-width:60ch; line-height:1.7; }
+  .ctl { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; align-items:center; }
+  .ctl b { font-weight:500; color:var(--muted-foreground); font-size:12px; margin-right:4px; min-width:56px; }
+  .ctl button { font:inherit; font-size:12px; padding:4px 10px; border-radius:7px; border:1px solid var(--card-border); background:var(--card); color:inherit; cursor:pointer; }
+  .ctl button.on { border-color:var(--primary); color:var(--primary); }
+  .markdown { border:1px dashed var(--card-border); padding:8px; margin-top:12px; border-radius:8px; }
+  aside { width:400px; flex:none; border-left:1px solid var(--card-border); display:flex; flex-direction:column; }
+  aside .bar { height:36px; flex:none; display:flex; align-items:center; padding:0 12px; font-size:12px; color:var(--muted-foreground); border-bottom:1px solid var(--card-border); }
+  aside iframe { flex:1; border:0; width:100%; background:var(--background); }
+  body.nopane aside { display:none; }
 </style>
 </head>
-<body>
+<body class="dark">
   <nav>
-    <div>Projects</div>
+    <div class="h">运行中</div>
     <a href="/conversation/e195e280-2ef3-4433-8377-fda6708989c8">Antigravity Plugin Development Plan</a>
     <a href="/conversation/6d636d16-e1eb-4d07-917c-6c2132018465">AI Editing System Architecture</a>
+    <div class="h">空闲</div>
     <a href="/conversation/00000000-0000-0000-0000-000000000003">Another one</a>
-    <div>Scheduled Tasks</div>
-    <div>Settings</div>
+    <a href="#">Git Weekly Report Generation</a>
+    <div class="h">Settings</div>
   </nav>
   <main>
     <h3>New Conversation</h3>
+    <p class="lorem">离线预览：悬浮胶囊在右下角（悬停展开），右侧是侧边用量面板。下面的按钮用来切换主题和模拟各种状态。</p>
+    <div class="ctl"><b>主题</b><button id="b-dark" class="on" onclick="toggleDark()">深色</button><button onclick="document.body.classList.toggle('nopane')">侧边面板</button><button onclick="__zhHud.expand(true)">展开卡片</button><button onclick="__zhHud.expand(false)">收起</button></div>
+    <div class="ctl"><b>任务</b><button onclick="setTask('running')">运行中</button><button onclick="setTask('waiting')">等你确认</button><button onclick="setTask('idle')">空闲</button><button onclick="bump()">模拟任务结束</button><button onclick="clearUnread()">清空新消息</button></div>
+    <div class="ctl"><b>上下文</b><button onclick="setCtx(0.26)">26%</button><button onclick="setCtx(0.66)">66%</button><button onclick="setCtx(0.9)">90% 警告</button><button onclick="setCtx(0.97)">97% 危险</button><button onclick="setCtx(null)">空对话</button></div>
+    <div class="ctl"><b>额度数据</b><button onclick="setShape('limits')">limits（新）</button><button onclick="setShape('legacy')">旧格式</button><button onclick="setShape('low')">额度紧张</button><button onclick="setShape('loading')">加载中</button><button onclick="setShape('error')">出错</button></div>
     <button title="Copy link">Copy</button><button>Cancel</button><button>Always allow</button>
     <input placeholder="Ask anything...">
     <div>5 minutes ago</div>
     <div>Some untranslated label</div>
     <div class="markdown">Settings (inside chat markdown: must stay English)</div>
-    <p><button onclick="document.body.classList.toggle('dark')">toggle dark</button>
-       <button onclick="bump()">simulate task done</button></p>
   </main>
+  <aside><div class="bar">用量面板</div><iframe id="pane" title="用量面板"></iframe></aside>
 <script>
   window.__ZH_HUD_CFG__ = { hud: { enabled: true }, translate: { enabled: true } };
   window.__zhHudEmit = (s) => console.log('emit', s);
+  // Start the pill clear of the preview's side pane.
+  if (!localStorage.getItem('zhHudPos')) localStorage.setItem('zhHudPos', JSON.stringify({ right: 418, bottom: 86 }));
 </script>
 <script>
   // Load the dictionary synchronously so i18n.js sees it.
@@ -46,16 +64,110 @@
 <script src="../sidecars/hud/web/i18n.js"></script>
 <script src="../sidecars/hud/web/hud.js"></script>
 <script>
-  let data;
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  let base, data;
+  // Shift every epoch-ms timestamp in the sample so countdowns stay realistic.
+  function rebase(o, delta) {
+    if (Array.isArray(o)) return o.forEach((v, i) => { if (typeof v === 'object' && v) rebase(v, delta); });
+    for (const k of Object.keys(o)) {
+      const v = o[k];
+      if (v && typeof v === 'object') rebase(v, delta);
+      else if (typeof v === 'number' && v > 1.5e12 && /^(now|reset|runningSince|lastDoneAt|accountAt|at)$/.test(k)) o[k] = v + delta;
+    }
+  }
+  const push = () => { window.__zhHud.update(data ? clone(data) : null); paneRefresh(); };
   fetch('sample-usage.json').then((r) => r.json()).then((d) => {
-    data = d;
+    rebase(d, Date.now() - d.now);
+    base = d;
+    data = clone(d);
     data.unread = [{ id: '6d636d16-e1eb-4d07-917c-6c2132018465', kind: 'done', at: Date.now() - 60000, title: 'AI Editing System Architecture' }];
-    window.__zhHud.update(data);
+    push();
+    mountPane();
+    // URL presets for scripted screenshots: ?light&expand&task=waiting&ctx=0.9&shape=low&bump&nopane
+    const q = new URLSearchParams(location.search);
+    if (q.has('light')) toggleDark();
+    if (q.has('nopane')) document.body.classList.add('nopane');
+    if (q.get('panew')) document.querySelector('aside').style.width = q.get('panew') + 'px';
+    if (q.get('shape')) setShape(q.get('shape'));
+    if (q.get('task')) setTask(q.get('task'));
+    if (q.get('ctx')) setCtx(q.get('ctx') === 'none' ? null : Number(q.get('ctx')));
+    if (q.has('bump')) setTimeout(bump, 400);
+    if (q.has('expand')) setTimeout(() => __zhHud.expand(true), 200);
   });
   function bump() {
-    data.unread = [{ id: '00000000-0000-0000-0000-000000000003', kind: 'ask', at: Date.now(), title: 'Another one' }, ...data.unread];
-    data.context.pct = 0.9; data.context.used = 756000;
-    window.__zhHud.update(JSON.parse(JSON.stringify(data)));
+    data.unread = [{ id: '00000000-0000-0000-0000-000000000003', kind: 'ask', at: Date.now(), title: 'Another one' }, ...(data.unread || [])];
+    data.task = { status: 'idle', runningSince: 0, lastDoneAt: Date.now(), steps: 300 };
+    push();
+  }
+  function clearUnread() { data.unread = []; push(); }
+  function setTask(s) {
+    data.task = s === 'idle' ? { status: 'idle', runningSince: 0, lastDoneAt: Date.now() - 7 * 60000 } : { status: s, runningSince: Date.now() - 754000, lastDoneAt: 0 };
+    push();
+  }
+  function setCtx(p) {
+    if (p === null) { data.context = { used: 0, max: 0, pct: null, groups: [] }; data.lastTurn = null; push(); return; }
+    const c = base.context;
+    const used = Math.round(c.max * p), scale = used / c.used;
+    data.context = { used, max: c.max, pct: p, groups: c.groups.map((g, i) => ({ name: g.name, tokens: i === 0 ? Math.round(g.tokens * scale * 1.02) : g.tokens })) };
+    data.lastTurn = clone(base.lastTurn);
+    push();
+  }
+  function setShape(s) {
+    const keep = { task: data?.task, unread: data?.unread, context: data?.context };
+    if (s === 'loading') { data = null; push(); data = Object.assign(clone(base), keep); return; }
+    data = Object.assign(clone(base), keep);
+    if (s === 'legacy') {
+      delete data.limits; delete data.quota.limits; delete data.quota.binding;
+      data.pools.forEach((p) => { delete p.limits; delete p.binding; });
+    } else if (s === 'low') {
+      const set = (l, v) => { l.remaining = v; };
+      data.limits.forEach((l) => set(l, l.scope === 'Gemini' ? (l.id === 'fiveHour' ? 0.16 : 0.04) : 0.62));
+      data.quota.limits.forEach((l) => set(l, l.id === 'fiveHour' ? 0.16 : 0.04));
+      data.quota.pct = 0.04; data.quota.binding = 'weekly';
+    } else if (s === 'plain') {
+      data.enhanced = { enabled: false, port: 0, windows: 0, error: '' };
+    } else if (s === 'error') {
+      data.error = '无法连接 Antigravity 语言服务（端口 0）。稍后会自动重试。';
+    }
+    push();
+  }
+  function toggleDark() {
+    document.body.classList.toggle('dark');
+    document.getElementById('b-dark').classList.toggle('on', document.body.classList.contains('dark'));
+    paneTheme();
+  }
+
+  // ---- side pane mock (pane.html with a fake window.sidecar) ------------------
+  let cfg = { enabled: true, banner: 'background', hud: { enabled: true }, translate: { enabled: true } };
+  window.__paneSidecar = {
+    conversationId: '',
+    async fetch(path, opts = {}) {
+      const p = String(path).split('?')[0];
+      let body = { ok: true };
+      if (p === '/api/usage') { if (!data) return new Response('', { status: 503 }); body = data; }
+      else if (p === '/api/config' && opts.method === 'POST') { const patch = JSON.parse(opts.body).patch; cfg = Object.assign({}, cfg, patch); body = cfg; }
+      else if (p === '/api/config') body = cfg;
+      else if (p === '/api/status') body = { root: '/Users/you/plugin-antigravity' };
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+    ui: { toggleConversation: (id) => console.log('open conversation', id) },
+  };
+  const VARS = ['--background', '--foreground', '--card', '--primary', '--muted-foreground', '--card-border', '--success', '--warning'];
+  function paneTheme() {
+    const f = document.getElementById('pane').contentDocument;
+    if (!f?.documentElement) return;
+    const cs = getComputedStyle(document.body);
+    for (const v of VARS) f.documentElement.style.setProperty(v, cs.getPropertyValue(v).trim());
+    f.documentElement.style.colorScheme = document.body.classList.contains('dark') ? 'dark' : 'light';
+  }
+  function paneRefresh() { const w = document.getElementById('pane').contentWindow; if (w?.__zhPaneRefresh) w.__zhPaneRefresh(); }
+  async function mountPane() {
+    let html = await (await fetch('../sidecars/hud/web/pane.html')).text();
+    html = html.replace(/<script src="\/preload\.js"><\/script>/, '<script>window.sidecar = parent.__paneSidecar;<\/script>')
+      .replace(/(href|src)="\/(?!\/)/g, '$1="../sidecars/hud/web/');
+    const f = document.getElementById('pane');
+    f.addEventListener('load', paneTheme, { once: true });
+    f.srcdoc = html;
   }
 </script>
 </body>

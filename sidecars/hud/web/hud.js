@@ -8,7 +8,14 @@
   const emit = (o) => { try { window.__zhHudEmit && window.__zhHudEmit(JSON.stringify(o)); } catch (e) {} };
   const timers = [];
   const every = (fn, ms) => timers.push(setInterval(fn, ms));
-  let host, root, pill, panel, dots, badgeEl;
+  let host, root, pill, pillContent, panel, dots, badgeEl;
+  // Skip DOM writes when nothing visible changed (keeps animations/hover stable).
+  const sameHtml = (el, html) => {
+    const key = html.replace(/(data-since="\d+">)[^<]*/g, '$1');
+    if (el.__key === key) return true;
+    el.__key = key;
+    return false;
+  };
   let data = null;
   let expanded = false;
   let hoverTimer = 0, leaveTimer = 0;
@@ -33,35 +40,65 @@
 
   const HUD_CSS = `
   :host{all:initial}
-  .wrap{position:fixed;z-index:2147483000;font:12px/1.4 var(--font-family,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif);color:var(--foreground,#1d1f21)}
-  .pill{position:relative;display:flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:999px;cursor:grab;user-select:none;white-space:nowrap;
-    background:color-mix(in srgb,var(--card,#fff) 88%,transparent);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);
-    border:1px solid var(--card-border,rgba(0,0,0,.1));box-shadow:0 4px 18px rgba(0,0,0,.12);font-size:11.5px;font-variant-numeric:tabular-nums;transition:box-shadow .2s, opacity .2s;opacity:.92}
-  .pill:hover{opacity:1;box-shadow:0 6px 24px rgba(0,0,0,.18)}
-  .pill.dragging{cursor:grabbing}
-  .zh-sep{opacity:.4}
-  .zh-pdot{width:7px;height:7px;border-radius:50%;background:#9aa3ab;flex:none}
-  .zh-pdot.zh-run{background:#3b82f6;animation:zhPulse 1.2s ease-in-out infinite}
-  .zh-pdot.zh-ask{background:#f59e0b;animation:zhPulse .8s ease-in-out infinite}
-  .badge{position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#ff3b30;border:2px solid var(--card,#fff);display:none}
-  .badge.on{display:block}
-  .badge.ask{background:#f59e0b}
-  .pill.bounce{animation:zhBounce .9s cubic-bezier(.28,.84,.42,1) 2}
-  .pill.warn{border-color:#e2a03f;box-shadow:0 0 0 2px color-mix(in srgb,#e2a03f 35%,transparent)}
-  .pill.danger{border-color:#e5484d;animation:zhGlow 1.6s ease-in-out infinite}
-  .panel{position:absolute;right:0;width:340px;overflow:auto;padding:14px;border-radius:14px;
-    background:var(--card,#fff);border:1px solid var(--card-border,rgba(0,0,0,.1));box-shadow:0 12px 40px rgba(0,0,0,.22);
-    opacity:0;transform:translateY(6px) scale(.98);pointer-events:none;transition:opacity .16s ease, transform .16s ease}
-  .panel.up{bottom:36px;transform-origin:bottom right}
-  .panel.down{top:36px;transform-origin:top right}
-  .panel.open{opacity:1;transform:none;pointer-events:auto}
-  .foot{margin-top:10px;font-size:10.5px;color:var(--muted-foreground,#7a828a);display:flex;justify-content:space-between}
-  @keyframes zhBounce{0%,100%{transform:translateY(0)}30%{transform:translateY(-9px)}50%{transform:translateY(0)}70%{transform:translateY(-4px)}}
-  @keyframes zhGlow{0%,100%{box-shadow:0 0 0 2px color-mix(in srgb,#e5484d 25%,transparent)}50%{box-shadow:0 0 0 5px color-mix(in srgb,#e5484d 35%,transparent)}}
+  .wrap{position:fixed;z-index:2147483000;font:12px/1.4 var(--zh-font);color:var(--zh-fg);-webkit-font-smoothing:antialiased;
+    --hud-glass:color-mix(in srgb,color-mix(in srgb,var(--zh-surface) 94%,var(--zh-fg)) 84%,transparent);
+    --hud-edge:color-mix(in srgb,var(--zh-fg) 11%,transparent)}
+  .pill{position:relative;display:flex;align-items:center;gap:8px;height:30px;padding:0 11px 0 11px;border-radius:15px;cursor:grab;user-select:none;-webkit-user-select:none;white-space:nowrap;
+    background:var(--hud-glass);backdrop-filter:blur(20px) saturate(1.8);-webkit-backdrop-filter:blur(20px) saturate(1.8);
+    border:1px solid var(--hud-edge);
+    box-shadow:0 1px 0 0 color-mix(in srgb,var(--zh-fg) 5%,transparent) inset,0 8px 24px -8px rgb(0 0 0 / .45),0 2px 6px -2px rgb(0 0 0 / .25);
+    font-size:11.5px;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:.01em;
+    transition:border-color .2s,box-shadow .2s,transform .2s cubic-bezier(.2,.8,.2,1)}
+  .wrap:hover .pill{border-color:color-mix(in srgb,var(--zh-fg) 18%,transparent)}
+  .pill.dragging{cursor:grabbing;transform:scale(1.03);box-shadow:0 14px 34px -10px rgb(0 0 0 / .55),0 2px 6px -2px rgb(0 0 0 / .3)}
+  .zh-pm{display:inline-flex;align-items:center;gap:5px}
+  .zh-pl{color:var(--zh-muted);font-weight:400}
+  .zh-pm b{font-weight:600}
+  .zh-pq{display:inline-flex;align-items:center;gap:4px}
+  .zh-pq+.zh-pq{margin-left:5px}
+  .zh-pq:not(.zh-bind) b.zh-ok-t{color:var(--zh-fg2);font-weight:500}
+  .pc{display:contents}
+  .zh-pdiv{width:1px;height:12px;background:var(--zh-line);flex:none}
+  .zh-preset{display:inline-flex;align-items:center;gap:3px;color:var(--zh-muted);font-weight:400;margin-left:-1px}
+  .zh-pdot{position:relative;width:7px;height:7px;border-radius:50%;background:color-mix(in srgb,var(--zh-muted) 70%,transparent);flex:none}
+  .zh-pdot.zh-run{background:var(--zh-blue)}
+  .zh-pdot.zh-ask{background:var(--zh-amber)}
+  .zh-pdot.zh-run::after,.zh-pdot.zh-ask::after{content:"";position:absolute;inset:0;border-radius:50%;background:inherit;animation:zhPing 1.8s cubic-bezier(0,0,.2,1) infinite}
+  .zh-pdot.zh-ask::after{animation-duration:1.1s}
+  .badge{position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--zh-red);box-shadow:0 0 0 2px var(--zh-bg);display:none}
+  .badge.on{display:block;animation:zhBadge .4s cubic-bezier(.2,.9,.3,1.4)}
+  .badge.ask{background:var(--zh-amber)}
+  .pill.bounce{animation:zhBounce 1s cubic-bezier(.28,.84,.42,1) 2}
+  .pill.bounce::before{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;border:1.5px solid var(--zh-red);animation:zhRipple 1s cubic-bezier(.2,.8,.2,1) 2 both}
+  .pill.bounce.ask::before{border-color:var(--zh-amber)}
+  .pill.warn{border-color:color-mix(in srgb,var(--zh-amber) 55%,transparent);background:color-mix(in srgb,var(--zh-amber) 9%,var(--hud-glass))}
+  .pill.danger{border-color:color-mix(in srgb,var(--zh-red) 70%,transparent);background:color-mix(in srgb,var(--zh-red) 12%,var(--hud-glass))}
+  .panel{position:absolute;right:0;width:360px;max-width:calc(100vw - 24px);overflow:auto;overscroll-behavior:contain;border-radius:14px;
+    background:var(--hud-glass);backdrop-filter:blur(28px) saturate(1.8);-webkit-backdrop-filter:blur(28px) saturate(1.8);
+    border:1px solid var(--hud-edge);
+    box-shadow:0 1px 0 0 color-mix(in srgb,var(--zh-fg) 5%,transparent) inset,0 24px 56px -16px rgb(0 0 0 / .6),0 8px 20px -8px rgb(0 0 0 / .35);
+    opacity:0;transform:translateY(6px) scale(.97);pointer-events:none;visibility:hidden;
+    transition:opacity .16s ease,transform .2s cubic-bezier(.2,.8,.2,1),visibility 0s linear .2s;scrollbar-width:thin;scrollbar-color:var(--zh-track) transparent}
+  .panel::-webkit-scrollbar{width:10px}
+  .panel::-webkit-scrollbar-thumb{background:var(--zh-track);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
+  .panel.up{bottom:38px;transform-origin:bottom right}
+  .panel.down{top:38px;transform-origin:top right;transform:translateY(-6px) scale(.97)}
+  .panel.align-l{left:0;right:auto}
+  .panel.up.align-l{transform-origin:bottom left}
+  .panel.down.align-l{transform-origin:top left}
+  .panel.open{opacity:1;transform:none;pointer-events:auto;visibility:visible;transition:opacity .16s ease,transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s}
+  .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 16px;border-top:1px solid var(--zh-line);background:var(--zh-fill);font-size:10.5px;color:var(--zh-muted)}
+  .foot .on{display:inline-flex;align-items:center;gap:6px}
+  .foot .on i{width:6px;height:6px;border-radius:50%;background:var(--zh-green)}
+  @keyframes zhBounce{0%,100%{transform:translateY(0)}25%{transform:translateY(-8px) scale(1.04)}45%{transform:translateY(0) scale(.98)}65%{transform:translateY(-3px)}85%{transform:translateY(0)}}
+  @keyframes zhRipple{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.35,1.9)}}
+  @keyframes zhPing{0%{transform:scale(1);opacity:.6}80%,100%{transform:scale(2.6);opacity:0}}
   .dots{position:fixed;inset:0;pointer-events:none;z-index:2147482999}
-  .sdot{position:fixed;width:8px;height:8px;border-radius:50%;background:#ff3b30;box-shadow:0 0 0 2px var(--background,#fff);transform:translate(-50%,-50%);animation:zhPop .35s ease-out}
-  .sdot.ask{background:#f59e0b}
+  .sdot{position:fixed;width:8px;height:8px;border-radius:50%;background:var(--zh-red);box-shadow:0 0 0 2px var(--zh-bg);transform:translate(-50%,-50%);animation:zhPop .35s ease-out}
+  .sdot.ask{background:var(--zh-amber)}
   @keyframes zhPop{0%{transform:translate(-50%,-50%) scale(0)}70%{transform:translate(-50%,-50%) scale(1.35)}100%{transform:translate(-50%,-50%) scale(1)}}
+  @keyframes zhBadge{0%{transform:scale(0)}70%{transform:scale(1.3)}100%{transform:scale(1)}}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
   `;
 
   function loadPos() {
@@ -74,8 +111,10 @@
     w.style.right = Math.min(maxR, Math.max(0, p.right)) + 'px';
     w.style.bottom = Math.min(maxB, Math.max(0, p.bottom)) + 'px';
     const up = p.bottom < window.innerHeight / 2;
+    const alignL = p.right > window.innerWidth / 2;
     panel.classList.toggle('up', up);
     panel.classList.toggle('down', !up);
+    panel.classList.toggle('align-l', alignL);
   }
 
   function mount() {
@@ -92,7 +131,10 @@
     dots = root.querySelector('.dots');
     badgeEl = document.createElement('span');
     badgeEl.className = 'badge';
-    pill.appendChild(badgeEl);
+    pillContent = document.createElement('span');
+    pillContent.className = 'pc';
+    pill.append(pillContent, badgeEl);
+    pill.addEventListener('animationend', (e) => { if (e.animationName === 'zhBounce') pill.classList.remove('bounce'); });
     (document.body || document.documentElement).appendChild(host);
     let pos = loadPos();
     applyPos(pos);
@@ -129,6 +171,9 @@
       drag = null;
     }, true);
 
+    panel.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-conv]')) { e.preventDefault(); e.target.closest('[data-conv]').click(); }
+    });
     panel.addEventListener('click', (e) => {
       const row = e.target.closest('[data-conv]');
       if (!row) return;
@@ -147,7 +192,7 @@
     if (v) {
       const r = pill.getBoundingClientRect();
       const room = panel.classList.contains('up') ? r.top - 16 : window.innerHeight - r.bottom - 16;
-      panel.style.maxHeight = Math.max(200, Math.min(620, room)) + 'px';
+      panel.style.maxHeight = Math.max(220, Math.min(760, room)) + 'px';
       renderPanel();
       // Hovering acknowledges the capsule badge.
       const newest = (data?.unread || [])[0];
@@ -159,7 +204,9 @@
   function renderPanel() {
     if (!panel) return;
     const e = data?.enhanced || {};
-    panel.innerHTML = C.renderCard(data) + `<div class="foot"><span>Antigravity 中文增强</span><span>${e.windows ? '增强模式 · 已连接' : ''}</span></div>`;
+    const html = C.renderCard(data) + `<div class="foot"><span>Antigravity 中文增强</span>${e.windows ? '<span class="on"><i></i>增强模式已连接</span>' : '<span>拖动胶囊可移动位置</span>'}</div>`;
+    if (!sameHtml(panel, html)) panel.innerHTML = html;
+    C.tick(panel);
   }
 
   let prevNewest = 0;
@@ -174,6 +221,7 @@
     if (newest > prevNewest && prevNewest !== 0 && fresh.length) {
       pill.classList.remove('bounce');
       void pill.offsetWidth;
+      pill.classList.toggle('ask', list[0]?.kind === 'ask');
       pill.classList.add('bounce');
     }
     prevNewest = Math.max(prevNewest, newest) || newest || 1;
@@ -183,8 +231,8 @@
     if (!pill) return;
     const show = CFG.hud?.enabled !== false;
     root.querySelector('.wrap').style.display = show ? '' : 'none';
-    pill.innerHTML = C.renderPill(data);
-    pill.appendChild(badgeEl);
+    const ph = C.renderPill(data);
+    if (!sameHtml(pillContent, ph)) pillContent.innerHTML = ph;
     const c = data?.context, th = data?.thresholds || {};
     const lvl = c && c.max ? C.level(c.pct, th.warn || 0.85, th.danger || 0.95) : 'none';
     pill.classList.toggle('warn', lvl === 'warn');
@@ -240,6 +288,7 @@
   every(() => { if (!host && document.body) start(); else if (host && !host.isConnected && document.body) { document.body.appendChild(host); } reportState(false); }, 1000);
   every(drawDots, 700);
   every(() => { if (data) render(); }, 30000);
+  every(() => { if (expanded && panel) C.tick(panel); }, 1000);
   window.addEventListener('focus', () => reportState(true));
   window.addEventListener('blur', () => reportState(true));
   document.addEventListener('visibilitychange', () => reportState(true));

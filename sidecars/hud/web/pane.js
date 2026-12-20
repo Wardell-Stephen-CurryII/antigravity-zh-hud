@@ -2,7 +2,8 @@
   const C = window.ZhHudCard;
   const style = document.createElement('style');
   style.textContent = C.css;
-  document.head.appendChild(style);
+  // Card tokens first, so pane.css (linked earlier) can still refine them.
+  document.head.insertBefore(style, document.head.firstChild);
 
   const params = new URLSearchParams(window.__ANTIGRAVITY_SIDECAR_SEARCH__ || location.search);
   const conv = () => window.sidecar?.conversationId || params.get('conversationId') || '';
@@ -20,36 +21,71 @@
     return r.json();
   }
 
+  let toastTimer = 0;
+  function toast(msg, err) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.toggle('err', !!err);
+    t.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('on'), err ? 3200 : 1600);
+  }
+
+  // Only touch the DOM when something visible changed (keeps hover/animations stable).
+  let cardKey = '';
+  function paintCard(html) {
+    const key = html.replace(/(data-since="\d+">)[^<]*/g, '$1');
+    if (key === cardKey) return;
+    cardKey = key;
+    $('card').innerHTML = html;
+  }
+
+  function paintEnhanced(e) {
+    const dot = $('enh-dot'), title = $('enh-title'), st = $('enh-status');
+    if (e.enabled && e.windows > 0) {
+      dot.className = 'enh-dot ok';
+      title.textContent = '已启用';
+      st.textContent = `已接入 ${e.windows} 个窗口 · 调试端口 ${e.port}`;
+      $('enh-help').hidden = true;
+    } else if (e.enabled) {
+      dot.className = 'enh-dot wait';
+      title.textContent = '正在连接…';
+      st.textContent = `已发现调试端口 ${e.port}${e.error ? ` · ${e.error}` : ''}`;
+      $('enh-help').hidden = true;
+    } else {
+      dot.className = 'enh-dot';
+      title.textContent = '未启用';
+      st.textContent = '当前是普通启动：悬浮胶囊和界面汉化不可用，提示音和本面板照常工作。';
+      $('enh-help').hidden = false;
+    }
+  }
+
   let last = null;
   async function refresh() {
     try {
       const c = conv();
       last = await getJson('/api/usage' + (c ? `?conversationId=${encodeURIComponent(c)}` : ''));
-      $('card').innerHTML = C.renderCard(last);
-      const e = last.enhanced || {};
-      const st = $('enh-status');
-      if (e.enabled && e.windows > 0) {
-        st.innerHTML = `<span class="ok">● 已启用</span>：已注入 ${e.windows} 个窗口（调试端口 ${e.port}）`;
-        $('enh-help').hidden = true;
-      } else if (e.enabled) {
-        st.innerHTML = `<span class="warn">● 已检测到调试端口 ${e.port}</span>，正在连接… ${C.esc(e.error || '')}`;
-        $('enh-help').hidden = true;
-      } else {
-        st.innerHTML = '<span class="muted">● 未启用</span>：当前是普通启动，悬浮面板和界面汉化不可用（提示音和本面板照常工作）。';
-        $('enh-help').hidden = false;
-      }
+      paintCard(C.renderCard(last));
+      paintEnhanced(last.enhanced || {});
     } catch (err) {
-      $('card').innerHTML = `<div class="zh-card"><div class="zh-err">读取失败：${C.esc(err.message)}</div></div>`;
+      paintCard(`<div class="zh-card"><div class="zh-err" style="margin:12px">读取失败：${C.esc(err.message)}。几秒后自动重试。</div></div>`);
     }
   }
+  window.__zhPaneRefresh = refresh;
 
   // Unread rows: open that conversation.
-  $('card').addEventListener('click', (ev) => {
-    const row = ev.target.closest('[data-conv]');
-    if (!row) return;
+  function openRow(row) {
     const id = row.getAttribute('data-conv');
     postJson('/api/seen', { conversationId: id }).catch(() => {});
     if (window.sidecar?.ui?.toggleConversation) window.sidecar.ui.toggleConversation(id);
+  }
+  $('card').addEventListener('click', (ev) => {
+    const row = ev.target.closest('[data-conv]');
+    if (row) openRow(row);
+  });
+  $('card').addEventListener('keydown', (ev) => {
+    const row = ev.target.closest('[data-conv]');
+    if (row && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); openRow(row); }
   });
 
   async function loadConfig() {
@@ -65,17 +101,38 @@
       $('launch-cmd').textContent = `"${st.root}/scripts/launch-enhanced.sh"`;
     } catch {}
   }
-  const save = (patch) => postJson('/api/config', { patch }).catch((e) => alert('保存失败：' + e.message));
+  const save = (patch) => postJson('/api/config', { patch }).then(() => toast('已保存')).catch((e) => toast('保存失败：' + e.message, true));
   $('opt-enabled').addEventListener('change', (e) => save({ enabled: e.target.checked }));
   $('opt-banner').addEventListener('change', (e) => save({ banner: e.target.value }));
   $('opt-hud').addEventListener('change', (e) => save({ hud: { enabled: e.target.checked } }));
   $('opt-translate').addEventListener('change', (e) => save({ translate: { enabled: e.target.checked } }));
-  $('test-done').addEventListener('click', () => postJson('/api/test-sound', { kind: 'done' }).catch((e) => alert(e.message)));
-  $('test-ask').addEventListener('click', () => postJson('/api/test-sound', { kind: 'ask' }).catch((e) => alert(e.message)));
 
+  function testSound(btn, kind) {
+    btn.disabled = true;
+    postJson('/api/test-sound', { kind })
+      .then(() => toast('正在播放…'))
+      .catch((e) => toast('播放失败：' + e.message, true))
+      .finally(() => setTimeout(() => { btn.disabled = false; }, 600));
+  }
+  $('test-done').addEventListener('click', (e) => testSound(e.currentTarget, 'done'));
+  $('test-ask').addEventListener('click', (e) => testSound(e.currentTarget, 'ask'));
+  $('copy-cmd').addEventListener('click', () => {
+    const text = $('launch-cmd').textContent;
+    (navigator.clipboard?.writeText(text) || Promise.reject(new Error('剪贴板不可用')))
+      .then(() => toast('已复制命令'))
+      .catch(() => {
+        const r = document.createRange();
+        r.selectNodeContents($('launch-cmd'));
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+        toast('已选中，按 ⌘C 复制');
+      });
+  });
+
+  paintCard(C.renderCard(null));
   loadConfig();
   refresh();
   setInterval(refresh, 3000);
+  setInterval(() => C.tick($('card')), 1000);
   // Countdown text refresh between polls.
-  setInterval(() => { if (last) $('card').innerHTML = C.renderCard(last); }, 30000);
+  setInterval(() => { if (last) paintCard(C.renderCard(last)); }, 30000);
 })();

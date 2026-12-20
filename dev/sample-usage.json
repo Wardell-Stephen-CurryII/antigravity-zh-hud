@@ -1,26 +1,30 @@
 {
-  "now": 1797774627110,
+  "now": 1797776411707,
   "conversation": {
     "id": "e195e280-2ef3-4433-8377-fda6708989c8",
     "title": "示例对话：重构登录模块",
     "guessed": false
   },
   "model": {
-    "id": "MODEL_PLACEHOLDER_M402",
-    "label": "Claude Opus 5.5 (High)"
+    "id": "MODEL_PLACEHOLDER_M535",
+    "label": "Gemini Neon (XHigh)"
   },
   "context": {
-    "used": 219032,
-    "max": 840000,
-    "pct": 0.26075238095238096,
+    "used": 338655,
+    "max": 512000,
+    "pct": 0.661435546875,
     "groups": [
       {
         "name": "Chat Messages",
-        "tokens": 197828
+        "tokens": 314729
       },
       {
         "name": "Tools",
-        "tokens": 9627
+        "tokens": 9804
+      },
+      {
+        "name": "Skills",
+        "tokens": 5128
       },
       {
         "name": "System Prompt",
@@ -31,49 +35,204 @@
         "tokens": 3014
       },
       {
-        "name": "Skills",
-        "tokens": 2583
-      },
-      {
         "name": "Plugins",
         "tokens": 1582
       }
     ]
   },
   "lastTurn": {
-    "input": 589,
-    "output": 810,
-    "cacheRead": 269432,
+    "input": 2236,
+    "output": 145,
+    "cacheRead": 230854,
     "cacheWrite": 0
   },
   "quota": {
-    "pct": 1,
-    "reset": 1797792340000,
-    "pool": "Claude"
+    "pct": 0.8483246,
+    "reset": 1797851244000,
+    "pool": "Gemini",
+    "scope": "Gemini",
+    "group": "Gemini Models",
+    "binding": "weekly",
+    "bindingLabel": "每周额度",
+    "limits": [
+      {
+        "id": "fiveHour",
+        "label": "5 小时额度",
+        "remaining": 0.93350583,
+        "reset": 1797788264000,
+        "scope": "Gemini",
+        "group": "Gemini Models",
+        "bucketId": "gemini-5h",
+        "window": "5h",
+        "windowSeconds": 18000,
+        "appLabel": "Five Hour Limit Remaining",
+        "description": "You have used some of your 5-hour limit, it will fully refresh in 3 hours, 17 minutes.",
+        "disabled": false
+      },
+      {
+        "id": "weekly",
+        "label": "每周额度",
+        "remaining": 0.8483246,
+        "reset": 1797851244000,
+        "scope": "Gemini",
+        "group": "Gemini Models",
+        "bucketId": "gemini-weekly",
+        "window": "weekly",
+        "windowSeconds": 604800,
+        "appLabel": "Weekly Limit Remaining",
+        "description": "You have used some of your weekly limit, it will fully refresh in 20 hours, 47 minutes.",
+        "disabled": false
+      }
+    ],
+    "source": "summary"
   },
   "pools": [
     {
-      "name": "Claude",
-      "families": [
-        "Claude Opus 5.5",
-        "Claude Sonnet 5.5"
-      ],
-      "pct": 1,
-      "reset": 1797792340000
-    },
-    {
       "name": "Gemini",
+      "group": "Gemini Models",
       "families": [
         "Gemini Neon",
         "Gemini Carbon",
         "Gemini Helium",
         "Gemini Hydrogen",
-        "Orchestrator"
+        "Orchestrator (Neon)",
+        "Orchestrator (Carbon)"
       ],
-      "pct": 0.93632895,
-      "reset": 1797788264000
+      "pct": 0.8483246,
+      "reset": 1797851244000,
+      "binding": "weekly",
+      "limits": [
+        {
+          "id": "fiveHour",
+          "label": "5 小时额度",
+          "remaining": 0.93350583,
+          "reset": 1797788264000,
+          "scope": "Gemini",
+          "group": "Gemini Models",
+          "bucketId": "gemini-5h",
+          "window": "5h",
+          "windowSeconds": 18000,
+          "appLabel": "Five Hour Limit Remaining",
+          "description": "You have used some of your 5-hour limit, it will fully refresh in 3 hours, 17 minutes.",
+          "disabled": false
+        },
+        {
+          "id": "weekly",
+          "label": "每周额度",
+          "remaining": 0.8483246,
+          "reset": 1797851244000,
+          "scope": "Gemini",
+          "group": "Gemini Models",
+          "bucketId": "gemini-weekly",
+          "window": "weekly",
+          "windowSeconds": 604800,
+          "appLabel": "Weekly Limit Remaining",
+          "description": "You have used some of your weekly limit, it will fully refresh in 20 hours, 47 minutes.",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "name": "Claude · GPT",
+      "group": "Claude and GPT models",
+      "families": [
+        "Claude Opus 5.5",
+        "Claude Sonnet 5.5"
+      ],
+      "pct": 0.2556488,
+      "reset": 1797789817000,
+      "binding": "fiveHour",
+      "limits": [
+        {
+          "id": "fiveHour",
+          "label": "5 小时额度",
+          "remaining": 0.2556488,
+          "reset": 1797789817000,
+          "scope": "Claude · GPT",
+          "group": "Claude and GPT models",
+          "bucketId": "3p-5h",
+          "window": "5h",
+          "windowSeconds": 18000,
+          "appLabel": "Five Hour Limit Remaining",
+          "description": "You have used some of your 5-hour limit, it will fully refresh in 3 hours, 43 minutes.",
+          "disabled": false
+        },
+        {
+          "id": "weekly",
+          "label": "每周额度",
+          "remaining": 0.27958548,
+          "reset": 1798039405000,
+          "scope": "Claude · GPT",
+          "group": "Claude and GPT models",
+          "bucketId": "3p-weekly",
+          "window": "weekly",
+          "windowSeconds": 604800,
+          "appLabel": "Weekly Limit Remaining",
+          "description": "You have used some of your weekly limit, it will fully refresh in 3 days, 1 hour.",
+          "disabled": false
+        }
+      ]
     }
   ],
+  "limits": [
+    {
+      "id": "fiveHour",
+      "label": "5 小时额度",
+      "remaining": 0.93350583,
+      "reset": 1797788264000,
+      "scope": "Gemini",
+      "group": "Gemini Models",
+      "bucketId": "gemini-5h",
+      "window": "5h",
+      "windowSeconds": 18000,
+      "appLabel": "Five Hour Limit Remaining",
+      "description": "You have used some of your 5-hour limit, it will fully refresh in 3 hours, 17 minutes.",
+      "disabled": false
+    },
+    {
+      "id": "weekly",
+      "label": "每周额度",
+      "remaining": 0.8483246,
+      "reset": 1797851244000,
+      "scope": "Gemini",
+      "group": "Gemini Models",
+      "bucketId": "gemini-weekly",
+      "window": "weekly",
+      "windowSeconds": 604800,
+      "appLabel": "Weekly Limit Remaining",
+      "description": "You have used some of your weekly limit, it will fully refresh in 20 hours, 47 minutes.",
+      "disabled": false
+    },
+    {
+      "id": "fiveHour",
+      "label": "5 小时额度",
+      "remaining": 0.2556488,
+      "reset": 1797789817000,
+      "scope": "Claude · GPT",
+      "group": "Claude and GPT models",
+      "bucketId": "3p-5h",
+      "window": "5h",
+      "windowSeconds": 18000,
+      "appLabel": "Five Hour Limit Remaining",
+      "description": "You have used some of your 5-hour limit, it will fully refresh in 3 hours, 43 minutes.",
+      "disabled": false
+    },
+    {
+      "id": "weekly",
+      "label": "每周额度",
+      "remaining": 0.27958548,
+      "reset": 1798039405000,
+      "scope": "Claude · GPT",
+      "group": "Claude and GPT models",
+      "bucketId": "3p-weekly",
+      "window": "weekly",
+      "windowSeconds": 604800,
+      "appLabel": "Weekly Limit Remaining",
+      "description": "You have used some of your weekly limit, it will fully refresh in 3 days, 1 hour.",
+      "disabled": false
+    }
+  ],
+  "quotaNote": "Within each group, models share a weekly limit and a 5-hour limit. Quota is consumed proportionally to the cost of the tokens. Thus, limits will last longer with shorter tasks or using more cost-effective models. The 5-hour limit smooths out aggregate demand to fairly distribute global capacity across all users, while your weekly limit is tied directly to your individual tier.",
   "plan": {
     "name": "Google AI Ultra",
     "promptCredits": 500,
@@ -81,10 +240,10 @@
     "monthlyPromptCredits": 50000,
     "monthlyFlowCredits": 150000
   },
-  "accountAt": 1797774585275,
+  "accountAt": 1797776406773,
   "task": {
     "status": "running",
-    "runningSince": 1797773410279,
+    "runningSince": 1797775657707,
     "lastDoneAt": 0,
     "steps": 242
   },
@@ -94,9 +253,9 @@
     "danger": 0.95
   },
   "enhanced": {
-    "enabled": false,
-    "port": 0,
-    "windows": 0,
+    "enabled": true,
+    "port": 49290,
+    "windows": 1,
     "error": ""
   },
   "error": ""

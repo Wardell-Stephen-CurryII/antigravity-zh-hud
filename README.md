@@ -2,11 +2,11 @@
 
 给 [Google Antigravity](https://antigravity.google) 桌面版（macOS）做的插件，提供三项功能：
 
-1. **界面汉化**：把软件的按钮、菜单、设置页、提示文字显示成中文（软件本身目前没有中文语言包）。
-2. **用量悬浮面板**：窗口右下角有一个小胶囊，默认显示「上下文 % · 额度 % · 重置时间」，鼠标移上去会展开详情。
+1. **完整界面汉化**：直接启用 Antigravity 内置的官方简体中文语言包（7,300+ 条），并用补充词典覆盖服务端返回的额度文案，覆盖菜单、设置页、侧边栏、弹窗和提示文字。
+2. **用量悬浮面板**：窗口右下角有一个精致的毛玻璃小胶囊，默认显示「上下文 % · 5h % · 周 % · 重置时间」，鼠标移上去会展开完整卡片。
 3. **任务提醒**：任务结束、Agent 停下来等你确认时播放提示音；电脑静音时不出声。悬浮胶囊会弹跳一下并出现红点，侧边栏对应的对话旁边也会出现小红点（和 Codex 类似）。
 
-> English: Chinese UI translation, an in-window usage HUD (context window, model quota, reset time, plan credits) and sound + red-dot alerts when a task finishes or the agent waits for you. macOS only.
+> English: Full Chinese UI (powered by Antigravity's built-in official `zh-CN` catalog + supplemental dictionary), a sleek in-window usage HUD (context window, 5-hour & weekly model quotas, reset time, plan credits), and sound + red-dot alerts when a task finishes or the agent waits for you. macOS only.
 
 ---
 
@@ -24,11 +24,11 @@
 
 ### 面板显示的信息
 
-- 当前对话上下文：已用 / 上限、百分比、进度条
-- 上下文构成：对话、工具、系统提示、技能、插件、子代理各占多少
-- 当前模型和思考等级、额度剩余百分比、额度池名称、重置倒计时和重置时间
-- 全部模型额度池一览，例如 Gemini 和 Claude 各自的剩余额度和重置时间
-- 上一轮的输入、输出和缓存命中 token
+- 当前对话上下文：已用 / 上限、百分比、剩余可容纳 token 数、多色进度条
+- 上下文构成：对话、工具、系统提示、技能、插件、子智能体各占多少
+- 当前模型和思考等级、**5 小时额度**与**每周额度**（各自剩余百分比、重置倒计时与重置时间，并标出「以此为准」的受限窗口），数据直接来自软件「设置 → 模型」同一接口（`RetrieveUserQuotaSummary`）
+- 全部模型额度一览：按模型组（如 Gemini、Claude · GPT）对照显示 5 小时与每周额度
+- 上一轮的输入、输出、缓存命中 token 及缓存命中率
 - 套餐和积分，例如 Google AI Ultra、Prompt / Flow credits
 - 任务状态：运行计时，或上次完成时间
 - 上下文超过 85% 时提醒（胶囊变黄），超过 95% 时胶囊变红并闪烁，提示你用 `/compact`
@@ -102,9 +102,9 @@ cd antigravity-zh-hud
 | 部分 | 文件 | 说明 |
 |---|---|---|
 | 提示音 | [hooks.json](hooks.json)、[scripts/notify.sh](scripts/notify.sh)、[scripts/alert.sh](scripts/alert.sh) | `Stop` 钩子在任务结束时触发，`PreToolUse(ask_question)` 在 Agent 提问时触发。用户自己取消、后台还有任务、子代理结束这几种情况不提醒。用 `afplay` 播放提示音，系统静音或音量为 0 时跳过。 |
-| 数据和侧边面板 | [sidecars/hud](sidecars/hud) | 插件的 sidecar 进程只读地查询本机 Antigravity 语言服务的接口（对话状态、上下文窗口、模型额度、套餐），并检测「等待你批准」的状态。 |
-| 增强模式 | [sidecars/hud/lib/cdp.mjs](sidecars/hud/lib/cdp.mjs)、[web/hud.js](sidecars/hud/web/hud.js)、[web/i18n.js](sidecars/hud/web/i18n.js) | 通过 Antigravity 自己的 DevTools 端口，把悬浮胶囊和翻译脚本注入窗口。小红点画在独立的覆盖层上，不改动软件自己的 DOM。 |
-| 词典 | [i18n/zh-CN.json](i18n/zh-CN.json) | 只替换和词条**完全一致**的界面文字。聊天内容、代码块、输入框都不处理。 |
+| 数据和侧边面板 | [sidecars/hud](sidecars/hud) | 插件的 sidecar 进程只读查询本机 Antigravity 语言服务接口（`RetrieveUserQuotaSummary`、`GetUserStatus`、对话轨迹和上下文元数据），并检测「等待你批准」的状态。 |
+| 增强模式 | [sidecars/hud/lib/cdp.mjs](sidecars/hud/lib/cdp.mjs)、[web/hud.js](sidecars/hud/web/hud.js)、[web/i18n.js](sidecars/hud/web/i18n.js) | 通过 Antigravity 自己的 DevTools 端口注入悬浮胶囊和翻译脚本。窗口加载时把 `/i18n/en.json` 切到内置的官方 `/i18n/zh-CN.json`，对已打开页面同时接管 `chrome.i18n.getMessage` 与 DOM 文本替换；小红点画在独立覆盖层上，不改动软件自己的 DOM。 |
+| 补充词典 | [i18n/zh-CN.json](i18n/zh-CN.json) | 补充官方语言包里没有的字符串（例如服务端返回的额度文案）。聊天内容、代码块、输入框和用户自定义标题都不处理。 |
 
 > [!NOTE]
 > 额度和上下文数据来自 Antigravity 本地的非公开接口，软件更新后可能需要跟着调整。软件界面改版后，部分翻译可能失效，失效的文字会显示回英文，不会影响使用。

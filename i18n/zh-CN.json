@@ -223,8 +223,8 @@
     "Agent": "智能体",
     "Agents": "智能体",
     "Custom Agents": "自定义智能体",
-    "Subagent": "子代理",
-    "Subagents": "子代理",
+    "Subagent": "子智能体",
+    "Subagents": "子智能体",
     "Agent Settings": "智能体设置",
     "Agent Manager": "智能体管理",
     "Permissions": "权限",
@@ -417,7 +417,7 @@
     "Auto": "自动",
     "Automatic check for updates": "自动检查更新",
     "Breadcrumb": "导航路径",
-    "Browser Subagent": "浏览器子代理",
+    "Browser Subagent": "浏览器子智能体",
     "Browser actuation rules": "浏览器操作规则",
     "Browsing data": "浏览数据",
     "Bug Report": "问题反馈",
@@ -683,7 +683,16 @@
     "Yes, and always allow '": "是，并始终允许 '",
     "your Google AI Studio key": "你的 Google AI Studio 密钥",
     "including": "包括",
-    "New": "新"
+    "New": "新",
+    "Daily Limit Remaining": "每日额度剩余",
+    "Explored artifact": "浏览了产物",
+    "Explored artifacts": "浏览了产物",
+    "Explored file": "浏览了文件",
+    "Explored files": "浏览了文件",
+    "Explored file, ran commands": "浏览了文件，运行了命令",
+    "Explored files, ran commands": "浏览了文件，运行了命令",
+    "Ran commands": "运行了命令",
+    "Within each group, models share a weekly limit and a 5-hour limit. Quota is consumed proportionally to the cost of the tokens. Thus, limits will last longer with shorter tasks or using more cost-effective models. The 5-hour limit smooths out aggregate demand to fairly distribute global capacity across all users, while your weekly limit is tied directly to your individual tier.": "同一组内的模型共享每周额度和 5 小时额度。额度按 token 成本按比例消耗，因此任务越短、所用模型越经济，额度就能用得越久。5 小时额度用于平滑整体需求，在所有用户之间公平分配全球算力；每周额度则直接与你的个人套餐等级挂钩。"
   },
   "patterns": [
     [
@@ -1004,7 +1013,7 @@
     ],
     [
       "^Open Subagent: (.+)$",
-      "打开子代理：$1"
+      "打开子智能体：$1"
     ],
     [
       "^Open conversation (.+)$",
@@ -1028,7 +1037,82 @@
     ],
     [
       "^Subagents: (\\d+) tokens$",
-      "子代理：$1 tokens"
+      "子智能体：$1 tokens"
+    ],
+    [
+      "^Models within this group: (.+)$",
+      "此组包含的模型：$1"
+    ],
+    [
+      "^You have used some of your (.+?) limit, it will fully refresh in (.+?)\\.?$",
+      "你已使用部分$1额度，将在 $2后完全恢复。",
+      "dur"
+    ],
+    [
+      "^You have hit your (.+?) limit, it will (?:fully )?refresh in (.+?)\\. If on a supported paid plan, you can use AI credits in the interim\\.?$",
+      "你已达到$1额度上限，将在 $2后恢复。如使用支持的付费套餐，期间可使用 AI 积分。",
+      "dur"
+    ],
+    [
+      "^You have hit your (.+?) limit, so the (.+?) limit does not currently apply\\. Your (.+?) limit will (?:fully )?refresh in (.+?)\\.?$",
+      "你已达到$1额度上限，当前不适用$2额度。$3额度将在 $4后恢复。",
+      "dur"
+    ],
+    [
+      "^You have hit your (.+?) limit, it will (?:fully )?refresh in (.+?)\\.?$",
+      "你已达到$1额度上限，将在 $2后恢复。",
+      "dur"
+    ],
+    [
+      "^You have used all of your (.+?) limit, it will (?:fully )?refresh in (.+?)\\.?$",
+      "你的$1额度已用完，将在 $2后恢复。",
+      "dur"
+    ],
+    [
+      "^You have reached your (.+?) limit, it will (?:fully )?refresh in (.+?)\\.?$",
+      "你已达到$1额度上限，将在 $2后恢复。",
+      "dur"
+    ],
+    [
+      "^You have (?:not|n.t) used any of your (.+?) limit\\.?$",
+      "你尚未使用$1额度。",
+      "dur"
+    ],
+    [
+      "^You haven.t used any of your (.+?) limit\\.?$",
+      "你尚未使用$1额度。",
+      "dur"
+    ],
+    [
+      "^You have reached your (.+?) limit\\.?$",
+      "你已达到$1额度上限。",
+      "dur"
+    ],
+    [
+      "^You have used all of your (.+?) limit\\.?$",
+      "你的$1额度已用完。",
+      "dur"
+    ],
+    [
+      "^(\\d+)/(\\d+) steps?$",
+      "$1/$2 步"
+    ],
+    [
+      "^(\\d+) subagents? running$",
+      "$1 个子智能体正在运行"
+    ],
+    [
+      "^(\\d+) subagents? finished$",
+      "$1 个子智能体已完成"
+    ],
+    [
+      "^([\\u4e00-\\u9fff]+ )?(\\d+) subagents?$",
+      "$1$2 个子智能体"
+    ],
+    [
+      "^([\\u4e00-\\u9fff]{2,6}) (\\d+[smhd](?: \\d+[smhd])*)$",
+      "$1 $2",
+      "dur"
     ]
   ]
 }

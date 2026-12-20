@@ -91,10 +91,16 @@ function playAlert(kind, conv, text) {
   } catch (e) { log('alert failed', e.message); }
 }
 
-function scheduleAccount(delay = 0) {
+// force: ask the language server to refetch the quota summary from the backend
+// (used right after a task finishes so the HUD matches the app immediately).
+function scheduleAccount(delay = 0, force = false) {
   clearTimeout(accountTimer);
   accountTimer = setTimeout(async () => {
-    try { account = await fetchAccount(); accountAt = Date.now(); }
+    try {
+      account = await fetchAccount({ force });
+      accountAt = Date.now();
+      if (account.summaryError) log('quota summary unavailable, using GetUserStatus quota:', account.summaryError);
+    }
     catch (e) { lastError = `额度读取失败: ${e.message}`; log(lastError); }
     scheduleAccount(60_000);
   }, delay);
@@ -128,7 +134,7 @@ function readEvents(initial = false) {
     if (c && c.parent) continue;
     if (ev.kind === 'ask') { if (c && c.status === 'running') markUnread(ev.conv, 'ask'); }
     else if (!c || c.status !== 'running') markUnread(ev.conv, 'done');
-    if (ev.kind === 'done') scheduleAccount(2000);
+    if (ev.kind === 'done') scheduleAccount(2000, true);
   }
 }
 
@@ -157,7 +163,7 @@ async function poll() {
         checks.push(isWaiting(c.id, c.stepCount).then((w) => { if (w) waitingNow.add(rootOf(c)); }).catch(() => {}));
       } else if (prev === 'running') {
         lastDone.set(c.id, now);
-        if (isRoot && c.reason !== 'USER_CANCELED') { markUnread(c.id, 'done'); scheduleAccount(2000); }
+        if (isRoot && c.reason !== 'USER_CANCELED') { markUnread(c.id, 'done'); scheduleAccount(2000, true); }
       }
       // Viewed in the app after it finished: no dot.
       const u = unread.get(c.id);
@@ -210,6 +216,8 @@ async function usage(convId) {
     lastTurn: ctx?.lastTurn || null,
     quota: account ? quotaFor(account, ctx?.model) : null,
     pools: account?.pools || [],
+    limits: account?.limits || [],
+    quotaNote: account?.quotaNote || '',
     plan: account?.plan || null,
     accountAt,
     task: c ? {
