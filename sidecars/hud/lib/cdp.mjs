@@ -325,4 +325,20 @@ export class Injector {
       return r?.result?.value === true;
     } catch { return false; }
   }
+
+  /** Reset the floating HUD capsule position across all connected hub windows. */
+  async resetHudPos() {
+    const calls = [];
+    for (const s of this.sessions.values()) {
+      if (!s.ws.open || !s.bundleVersion) continue;
+      calls.push(
+        s.eval('window.__zhHud && window.__zhHud.resetPos()')
+          .then((r) => r?.result?.value === true)
+          .catch(() => false),
+      );
+    }
+    if (!calls.length) return false;
+    const results = await Promise.all(calls);
+    return results.some(Boolean);
+  }
 }

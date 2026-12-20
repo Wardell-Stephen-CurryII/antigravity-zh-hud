@@ -10,7 +10,7 @@
   const every = (fn, ms) => timers.push(setInterval(fn, ms));
   const ac = typeof AbortController === 'function' ? new AbortController() : null;
   const sig = ac ? { signal: ac.signal } : undefined;
-  let host, root, pill, pillContent, panel, dots, badgeEl;
+  let host, root, pill, pillContent, panel, bridge, dots, badgeEl;
   // Skip DOM writes when nothing visible changed (keeps animations/hover stable).
   const sameHtml = (el, html) => {
     const key = html.replace(/(data-since="\d+">)[^<]*/g, '$1');
@@ -99,7 +99,7 @@
   :host([data-theme="light"]) .wrap{
     --hud-glass:color-mix(in srgb,var(--zh-surface) 94%,transparent);
     --hud-edge:rgb(0 0 0 / .11)}
-  .pill{position:relative;display:flex;align-items:center;gap:8px;height:31px;padding:0 12px;border-radius:16px;cursor:grab;user-select:none;-webkit-user-select:none;white-space:nowrap;
+  .pill{position:relative;display:flex;align-items:center;gap:8px;height:31px;padding:0 12px;border-radius:16px;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-app-region:no-drag;app-region:no-drag;white-space:nowrap;
     background:var(--hud-glass);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);
     border:1px solid var(--hud-edge);
     box-shadow:0 1px 0 0 color-mix(in srgb,var(--zh-fg) 7%,transparent) inset,0 8px 24px -8px rgb(0 0 0 / .45),0 2px 6px -2px rgb(0 0 0 / .22);
@@ -146,7 +146,12 @@
   .panel.align-l{left:0;right:auto}
   .panel.up.align-l{transform-origin:bottom left}
   .panel.down.align-l{transform-origin:top left}
-  .panel.open{opacity:1;transform:none;pointer-events:auto;visibility:visible;transition:opacity .16s ease,transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s}
+  .panel.open{opacity:1;transform:none;pointer-events:auto;visibility:visible;-webkit-app-region:no-drag;app-region:no-drag;transition:opacity .16s ease,transform .22s cubic-bezier(.2,.8,.2,1),visibility 0s}
+  .bridge{display:none;position:absolute;right:0;width:392px;max-width:calc(100vw - 24px);height:16px}
+  .bridge.up{bottom:28px}
+  .bridge.down{top:28px}
+  .bridge.align-l{left:0;right:auto}
+  .bridge.open{display:block;pointer-events:auto;-webkit-app-region:no-drag;app-region:no-drag}
   .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 16px;border-top:1px solid var(--zh-line);background:var(--zh-fill);font-size:10.5px;color:var(--zh-muted)}
   .foot .on{display:inline-flex;align-items:center;gap:6px}
   .foot .on i{width:6px;height:6px;border-radius:50%;background:var(--zh-green)}
@@ -161,20 +166,92 @@
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
   `;
 
+  const DEFAULT_POS = { right: 18, bottom: 86 };
+  const EDGE_PAD = 6, TRAFFIC_W = 88, TRAFFIC_H = 42, PANEL_W = 392;
+  let pos = { ...DEFAULT_POS };
+
   function loadPos() {
-    try { const p = JSON.parse(localStorage.getItem('zhHudPos') || ''); if (p && p.right >= 0 && p.bottom >= 0) return p; } catch (e) {}
-    return { right: 18, bottom: 86 };
+    try {
+      const p = JSON.parse(localStorage.getItem('zhHudPos') || '');
+      if (p && Number.isFinite(p.right) && Number.isFinite(p.bottom) && p.right >= 0 && p.bottom >= 0) {
+        return { right: p.right, bottom: p.bottom };
+      }
+    } catch (e) {}
+    return { ...DEFAULT_POS };
   }
+
   function applyPos(p) {
+    if (!root) return { ...DEFAULT_POS };
     const w = root.querySelector('.wrap');
-    const maxR = Math.max(0, window.innerWidth - 80), maxB = Math.max(0, window.innerHeight - 40);
-    w.style.right = Math.min(maxR, Math.max(0, p.right)) + 'px';
-    w.style.bottom = Math.min(maxB, Math.max(0, p.bottom)) + 'px';
-    const up = p.bottom < window.innerHeight / 2;
-    const alignL = p.right > window.innerWidth / 2;
-    panel.classList.toggle('up', up);
-    panel.classList.toggle('down', !up);
-    panel.classList.toggle('align-l', alignL);
+    if (!w) return { ...DEFAULT_POS };
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    const pw = (pill && pill.offsetWidth) || 240;
+    const ph = (pill && pill.offsetHeight) || 31;
+
+    const minR = vw >= pw + EDGE_PAD * 2 ? EDGE_PAD : Math.max(0, Math.floor((vw - pw) / 2));
+    const maxR = Math.max(minR, vw - pw - EDGE_PAD);
+    const minB = vh >= ph + EDGE_PAD * 2 ? EDGE_PAD : Math.max(0, Math.floor((vh - ph) / 2));
+    const maxB = Math.max(minB, vh - ph - EDGE_PAD);
+
+    const rawR = Number.isFinite(Number(p?.right)) ? Number(p.right) : DEFAULT_POS.right;
+    const rawB = Number.isFinite(Number(p?.bottom)) ? Number(p.bottom) : DEFAULT_POS.bottom;
+    let right = Math.min(maxR, Math.max(minR, rawR));
+    let bottom = Math.min(maxB, Math.max(minB, rawB));
+
+    // Protect macOS top-left traffic-light window controls (left < 88, top < 42).
+    const left = vw - right - pw;
+    const top = vh - bottom - ph;
+    if (left < TRAFFIC_W && top < TRAFFIC_H) {
+      const maxRForTL = vw - pw - TRAFFIC_W;
+      const maxBForTL = vh - ph - TRAFFIC_H;
+      const canShiftRight = maxRForTL >= minR;
+      const canShiftDown = maxBForTL >= minB;
+      const shiftRightDist = TRAFFIC_W - left;
+      const shiftDownDist = TRAFFIC_H - top;
+      if (canShiftRight && (!canShiftDown || shiftRightDist <= shiftDownDist)) {
+        right = maxRForTL;
+      } else if (canShiftDown) {
+        bottom = maxBForTL;
+      } else {
+        right = Math.max(0, maxRForTL);
+      }
+    }
+
+    right = Math.round(right);
+    bottom = Math.round(bottom);
+    w.style.right = right + 'px';
+    w.style.bottom = bottom + 'px';
+
+    const up = bottom + ph / 2 < vh / 2;
+    const panelW = Math.min(PANEL_W, Math.max(0, vw - 24));
+    const panelPad = 12;
+    const alignL = right + pw / 2 > vw / 2;
+    let shiftPx = 0;
+    if (alignL) {
+      const wrapLeft = vw - right - pw;
+      const overflowR = wrapLeft + panelW - (vw - panelPad);
+      if (overflowR > 0) shiftPx = Math.min(Math.max(0, wrapLeft - panelPad), overflowR);
+    } else {
+      const wrapRight = vw - right;
+      const overflowL = panelPad - (wrapRight - panelW);
+      if (overflowL > 0) shiftPx = Math.min(Math.max(0, right - panelPad), overflowL);
+    }
+
+    for (const el of [panel, bridge]) {
+      if (!el) continue;
+      el.classList.toggle('up', up);
+      el.classList.toggle('down', !up);
+      el.classList.toggle('align-l', alignL);
+      if (shiftPx > 0) {
+        el.style.left = alignL ? `${-Math.round(shiftPx)}px` : '';
+        el.style.right = alignL ? '' : `${-Math.round(shiftPx)}px`;
+      } else {
+        el.style.left = '';
+        el.style.right = '';
+      }
+    }
+    return { right, bottom };
   }
 
   function mount() {
@@ -185,9 +262,10 @@
     root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${C.css}${HUD_CSS}</style>
       <div class="dots"></div>
-      <div class="wrap"><div class="panel up"></div><div class="pill" title="Antigravity 用量（拖动可移动位置）"></div></div>`;
+      <div class="wrap"><div class="bridge up"></div><div class="panel up"></div><div class="pill" title="Antigravity 用量（拖动可移动位置）"></div></div>`;
     pill = root.querySelector('.pill');
     panel = root.querySelector('.panel');
+    bridge = root.querySelector('.bridge');
     dots = root.querySelector('.dots');
     badgeEl = document.createElement('span');
     badgeEl.className = 'badge';
@@ -197,25 +275,33 @@
     pill.addEventListener('animationend', (e) => { if (e.animationName === 'zhBounce') pill.classList.remove('bounce'); });
     (document.body || document.documentElement).appendChild(host);
     syncTheme();
-    let pos = loadPos();
-    applyPos(pos);
+    pos = applyPos(loadPos());
     window.addEventListener('resize', () => applyPos(pos), sig);
 
+    // Drag to move.
+    let drag = null;
     const wrap = root.querySelector('.wrap');
     wrap.addEventListener('mouseenter', () => {
+      if (drag) return;
       clearTimeout(leaveTimer);
-      hoverTimer = setTimeout(() => setExpanded(true), 120);
+      hoverTimer = setTimeout(() => { if (!drag) setExpanded(true); }, 120);
     });
     wrap.addEventListener('mouseleave', () => {
       clearTimeout(hoverTimer);
       leaveTimer = setTimeout(() => setExpanded(false), 320);
     });
 
-    // Drag to move.
-    let drag = null;
+    const endDrag = () => {
+      if (!drag) return;
+      if (drag.moved) { localStorage.setItem('zhHudPos', JSON.stringify(pos)); pill.classList.remove('dragging'); }
+      drag = null;
+    };
     pill.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
-      drag = { x: e.clientX, y: e.clientY, r: pos.right, b: pos.bottom, moved: false };
+      clearTimeout(hoverTimer);
+      const cur = applyPos(pos);
+      pos = cur;
+      drag = { x: e.clientX, y: e.clientY, r: cur.right, b: cur.bottom, moved: false };
       e.preventDefault();
     });
     window.addEventListener('mousemove', (e) => {
@@ -223,14 +309,10 @@
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
       if (!drag.moved) { drag.moved = true; setExpanded(false); pill.classList.add('dragging'); }
-      pos = { right: drag.r - dx, bottom: drag.b - dy };
-      applyPos(pos);
+      pos = applyPos({ right: drag.r - dx, bottom: drag.b - dy });
     }, ac ? { capture: true, signal: ac.signal } : true);
-    window.addEventListener('mouseup', () => {
-      if (!drag) return;
-      if (drag.moved) { localStorage.setItem('zhHudPos', JSON.stringify(pos)); pill.classList.remove('dragging'); }
-      drag = null;
-    }, ac ? { capture: true, signal: ac.signal } : true);
+    window.addEventListener('mouseup', endDrag, ac ? { capture: true, signal: ac.signal } : true);
+    window.addEventListener('blur', endDrag, sig);
 
     panel.addEventListener('keydown', (e) => {
       if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-conv]')) { e.preventDefault(); e.target.closest('[data-conv]').click(); }
@@ -247,6 +329,7 @@
     expanded = v;
     if (!panel) return;
     panel.classList.toggle('open', v);
+    if (bridge) bridge.classList.toggle('open', v);
     if (v) {
       const r = pill.getBoundingClientRect();
       const room = panel.classList.contains('up') ? r.top - 16 : window.innerHeight - r.bottom - 16;
@@ -297,11 +380,13 @@
     const show = CFG.hud?.enabled !== false;
     root.querySelector('.wrap').style.display = show ? '' : 'none';
     const ph = C.renderPill(data);
-    if (!sameHtml(pillContent, ph)) pillContent.innerHTML = ph;
+    const changed = !sameHtml(pillContent, ph);
+    if (changed) pillContent.innerHTML = ph;
     const c = data?.context, th = data?.thresholds || {};
     const lvl = c && c.max ? C.level(c.pct, th.warn || 0.85, th.danger || 0.95) : 'none';
     pill.classList.toggle('warn', lvl === 'warn');
     pill.classList.toggle('danger', lvl === 'danger');
+    if (show && changed) applyPos(pos);
     updateBadge();
     syncDockBadge();
     if (expanded) renderPanel();
@@ -402,7 +487,14 @@
       host = null;
       delete window.__zhHud;
     },
-    debug() { return { conv: currentConv(), modelLabel: currentModelLabel(), dockCount: lastDockCount, data }; },
+    resetPos() {
+      try { localStorage.removeItem('zhHudPos'); } catch (e) {}
+      setExpanded(false);
+      pos = { ...DEFAULT_POS };
+      if (root) pos = applyPos(pos);
+      return true;
+    },
+    debug() { return { conv: currentConv(), modelLabel: currentModelLabel(), dockCount: lastDockCount, pos, data }; },
     report() { reportState(true); },
     expand(v) { setExpanded(v !== false); },
   };

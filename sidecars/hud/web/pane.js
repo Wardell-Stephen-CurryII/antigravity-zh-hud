@@ -120,6 +120,14 @@
   $('opt-banner').addEventListener('change', (e) => save({ banner: e.target.value }));
   $('opt-dock-badge').addEventListener('change', (e) => save({ dockBadge: e.target.checked }));
   $('opt-hud').addEventListener('change', (e) => save({ hud: { enabled: e.target.checked } }));
+  $('reset-hud-pos').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    postJson('/api/reset-hud-pos', {})
+      .then((r) => toast(r.ok ? '已重置悬浮胶囊到右下角' : (r.enhanced ? '未找到悬浮胶囊，请稍后重试' : '请先启用增强模式'), !r.ok))
+      .catch((err) => toast('重置失败：' + err.message, true))
+      .finally(() => setTimeout(() => { btn.disabled = false; }, 500));
+  });
   $('opt-translate').addEventListener('change', (e) => save({ translate: { enabled: e.target.checked } }));
 
   function testSound(btn, kind) {

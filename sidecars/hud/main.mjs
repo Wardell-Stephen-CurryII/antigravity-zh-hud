@@ -9,7 +9,7 @@
 //    "waiting for you" sound for approvals the hooks cannot see.
 
 import { SidecarApp, Response } from 'sidecar_sdk';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, statSync, writeFileSync, openSync, readSync, closeSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -81,35 +81,117 @@ function markSeen(conv) {
   seenDirty = true;
 }
 
-function anySessionFocused() {
+let osFrontmost = false;
+let osFrontGen = 0;
+let osFrontPromise = null;
+const AUTO_SEEN_DWELL_MS = 1200;
+const autoSeenTimers = new Map(); // conv -> timer
+
+function execFileText(cmd, args, timeout = 1500) {
+  return new Promise((res, rej) => {
+    execFile(cmd, args, { timeout, encoding: 'utf8' }, (err, stdout) => {
+      if (err) rej(err);
+      else res(String(stdout || ''));
+    });
+  });
+}
+
+async function checkOsFrontmost() {
+  if (process.platform !== 'darwin') return isWindowFocusedAndVisible();
+  try {
+    const asn = (await execFileText('/usr/bin/lsappinfo', ['front'], 1500)).trim();
+    if (!asn) return false;
+    const info = await execFileText('/usr/bin/lsappinfo', ['info', '-only', 'bundleid', asn], 1500);
+    return info.includes('com.google.antigravity');
+  } catch {
+    return false;
+  }
+}
+
+function setOsFrontmostImmediate(val) {
+  osFrontGen++;
+  osFrontPromise = null;
+  osFrontmost = !!val;
+}
+
+function refreshOsFrontmost() {
+  if (!osFrontPromise) {
+    const gen = ++osFrontGen;
+    const p = checkOsFrontmost()
+      .then((v) => {
+        if (osFrontGen === gen) osFrontmost = v;
+        return osFrontmost;
+      })
+      .finally(() => {
+        if (osFrontPromise === p) osFrontPromise = null;
+      });
+    osFrontPromise = p;
+  }
+  return osFrontPromise;
+}
+
+function isWindowFocusedAndVisible() {
   for (const s of injector.sessions.values()) {
     if (s.ws.open && s.state.focused && s.state.visible) return true;
   }
   return false;
 }
 
-function isActivelyViewing(conv) {
+function hasFocusedVisibleSession(conv) {
   if (!conv) return false;
   for (const s of injector.sessions.values()) {
     if (s.ws.open && s.state.conv === conv && s.state.focused && s.state.visible) return true;
   }
-  return viewing.conv === conv && viewing.focused && viewing.visible && (Date.now() - viewing.at < 10_000);
+  return false;
+}
+
+function isAppInForeground() {
+  return osFrontmost && (injector.status.windows > 0 ? isWindowFocusedAndVisible() : true);
+}
+
+function isActivelyViewing(conv) {
+  return !!(conv && osFrontmost && hasFocusedVisibleSession(conv));
+}
+
+function cancelAutoSeen(conv) {
+  if (!conv) return;
+  const t = autoSeenTimers.get(conv);
+  if (t) {
+    clearTimeout(t);
+    autoSeenTimers.delete(conv);
+  }
+}
+
+function scheduleAutoSeen(conv) {
+  if (!conv || !hasFocusedVisibleSession(conv)) return;
+  if (autoSeenTimers.has(conv)) return;
+  const timer = setTimeout(async () => {
+    autoSeenTimers.delete(conv);
+    if (!hasFocusedVisibleSession(conv)) return;
+    await refreshOsFrontmost();
+    if (isActivelyViewing(conv)) clearUnread(conv);
+  }, AUTO_SEEN_DWELL_MS);
+  autoSeenTimers.set(conv, timer);
 }
 
 function markUnread(conv, kind) {
   if (!conv) return;
   if (isActivelyViewing(conv)) { markSeen(conv); return; }
+  cancelAutoSeen(conv);
   const c = convs.get(conv);
   unread.set(conv, { kind, at: Date.now(), title: c?.title || '' });
   pushAll().catch(() => {});
 }
 
 function clearUnread(conv, kind) {
-  if (conv) markSeen(conv);
   const u = unread.get(conv);
+  if (conv && (!kind || !u || u.kind === kind)) markSeen(conv);
   if (u && (!kind || u.kind === kind)) {
+    cancelAutoSeen(conv);
     unread.delete(conv);
     pushAll().catch(() => {});
+  } else if (!kind && conv) {
+    cancelAutoSeen(conv);
   }
 }
 
@@ -151,9 +233,7 @@ function shouldShowBanner(ev) {
   const mode = config().banner || 'background';
   if (mode === 'never') return false;
   if (mode === 'always') return true;
-  if (ev.banner === 1 || ev.banner === true) return true;
-  if (ev.banner === 0 || ev.banner === false) return false;
-  return !anySessionFocused();
+  return ev.banner === 1 || ev.banner === true || ev.osFront === 0 || ev.osFront === false || !isAppInForeground();
 }
 
 function formatBanner(ev) {
@@ -193,6 +273,7 @@ function maybeSendNativeBanner(ev) {
   }
   const { title, body } = formatBanner(ev);
   const conv = isTest ? (viewing.conv || '') : String(ev.conv || '');
+  log('[banner]', title, 'conv=', conv || 'none');
   injector.notify({ title, body, conv, silent: true }).catch(() => {});
 }
 
@@ -210,15 +291,19 @@ function readEvents(initial = false) {
     if (!line.trim()) continue;
     let ev;
     try { ev = JSON.parse(line); } catch { continue; }
-    if (!initial) maybeSendNativeBanner(ev);
+    if (!initial) {
+      const bannerBg = (ev.banner === 1 || ev.banner === true) && (config().banner || 'background') !== 'always';
+      if (ev.osFront === 0 || ev.osFront === false || bannerBg) setOsFrontmostImmediate(false);
+      else if (ev.osFront === 1 || ev.osFront === true) setOsFrontmostImmediate(true);
+      maybeSendNativeBanner(ev);
+    }
     const isTest = String(ev.conv || '').startsWith('test-');
     if (!ev.conv || isTest) continue;
     if (ev.kind === 'ask' && ev.reason !== 'SIDECAR') lastHookAsk.set(ev.conv, ev.ts);
     if (ev.reason === 'SIDECAR') continue;
     const c = convs.get(ev.conv);
-    const seenTs = Math.max(c?.lastView || 0, seenAt.get(ev.conv) || 0);
-    if (initial && (Date.now() - ev.ts > 2 * 3600_000 || seenTs >= ev.ts)) continue;
-    if (!initial && seenTs > ev.ts + 500) continue;
+    if (initial && (Date.now() - ev.ts > 2 * 3600_000 || Math.max(c?.lastView || 0, seenAt.get(ev.conv) || 0) >= ev.ts)) continue;
+    if (!initial && (seenAt.get(ev.conv) || 0) > ev.ts + 500) continue;
     if (c && c.parent) continue;
     if (ev.kind === 'ask') {
       if (!initial || (c && c.status === 'running')) markUnread(ev.conv, 'ask');
@@ -239,7 +324,11 @@ async function poll() {
   if (polling) return;
   polling = true;
   try {
-    convs = await fetchConversations();
+    const [nextConvs] = await Promise.all([
+      fetchConversations(),
+      refreshOsFrontmost(),
+    ]);
+    convs = nextConvs;
     lastError = '';
     const now = Date.now();
     const runningRoots = new Set();
@@ -261,12 +350,21 @@ async function poll() {
           scheduleAccount(2000, true);
         }
       }
-      // Viewed in the app after it finished: no dot.
+      // Fallback only when Enhanced Mode has no connected windows: in Enhanced
+      // Mode, a mounted background tab auto-updates lastUserViewTime without
+      // the user actually viewing the window.
       const u = unread.get(c.id);
-      if (u && c.lastView && c.lastView > u.at + 1000) clearUnread(c.id);
+      if (injector.status.windows === 0 && u && c.lastView && c.lastView > u.at + 1000) clearUnread(c.id);
     }
-    for (const s of injector.sessions.values()) {
-      if (s.ws.open && s.state.conv && s.state.focused && s.state.visible) clearUnread(s.state.conv);
+    if (!osFrontmost) {
+      for (const cId of autoSeenTimers.keys()) cancelAutoSeen(cId);
+    } else {
+      for (const cId of autoSeenTimers.keys()) {
+        if (!hasFocusedVisibleSession(cId)) cancelAutoSeen(cId);
+      }
+      for (const s of injector.sessions.values()) {
+        if (s.ws.open && s.state.conv && s.state.focused && s.state.visible) scheduleAutoSeen(s.state.conv);
+      }
     }
     await Promise.all(checks);
     for (const id of waitingNow) {
@@ -389,7 +487,10 @@ function onPageEvent(session, data) {
       visible: !!data.visible,
       at: Date.now(),
     };
-    if (viewing.conv && viewing.focused && viewing.visible) clearUnread(viewing.conv);
+    if (viewing.conv && viewing.focused && viewing.visible) scheduleAutoSeen(viewing.conv);
+    for (const cId of autoSeenTimers.keys()) {
+      if (!hasFocusedVisibleSession(cId)) cancelAutoSeen(cId);
+    }
     const stateKey = `${viewing.conv}|${viewing.modelLabel}`;
     if (session._stateKey !== stateKey) {
       session._stateKey = stateKey;
@@ -436,7 +537,7 @@ function sessionModelFor(convId) {
 // ---------------------------------------------------------------------------
 
 function syncEnhancedHeartbeat() {
-  try { writeFileSync(ENH_ACTIVE_FILE, injector.status.windows > 0 ? String(Date.now()) : '0'); } catch {}
+  try { writeFileSync(ENH_ACTIVE_FILE, injector.status.windows > 0 ? `${Date.now()}\n` : '0\n'); } catch {}
 }
 
 function flushSeen() {
@@ -487,6 +588,8 @@ app.api('/api/usage', (data) => {
 
 app.api('/api/status', () => ({
   startedAt,
+  osFrontmost,
+  foreground: isAppInForeground(),
   enhanced: injector.status,
   targets: injector.lastTargets || [],
   sessions: [...injector.sessions.values()].map((s) => ({ url: String(s.target.url).replace(/#.*/, ''), state: s.state, version: s.bundleVersion })),
@@ -539,6 +642,11 @@ app.api('/api/open-notification-prefs', async () => {
 }, 'POST');
 
 app.api('/api/seen', (data) => { if (data.conversationId) clearUnread(data.conversationId); return { ok: true }; }, 'POST');
+
+app.api('/api/reset-hud-pos', async () => {
+  const reset = await injector.resetHudPos();
+  return { ok: reset, enhanced: injector.status.windows > 0 };
+}, 'POST');
 
 app.run();
 log('started; data dir', DATA, 'root', ROOT);

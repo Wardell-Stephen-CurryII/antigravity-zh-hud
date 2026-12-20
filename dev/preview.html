@@ -148,6 +148,7 @@
       else if (p === '/api/config' && opts.method === 'POST') { const patch = JSON.parse(opts.body).patch; cfg = Object.assign({}, cfg, patch); body = cfg; }
       else if (p === '/api/config') body = cfg;
       else if (p === '/api/status') body = { root: '/Users/you/plugin-antigravity' };
+      else if (p === '/api/reset-hud-pos') { window.__zhHud?.resetPos(); body = { ok: true, enhanced: true }; }
       return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     },
     ui: { toggleConversation: (id) => console.log('open conversation', id) },

@@ -1,9 +1,10 @@
 #!/bin/bash
 # alert.sh <kind> <conversationId> <text> [reason]
 #   kind: done (task finished) | ask (agent is waiting for you)
-# Plays the sound for <kind> unless the Mac is muted, shows a banner when
-# Antigravity is not the frontmost app, and records the event so the HUD can
-# show a red dot. Used by notify.sh (hooks) and by the sidecar.
+# Plays the sound for <kind> unless the Mac is muted, and records the event
+# (including macOS frontmost state) so the HUD sidecar can show a red dot, Dock
+# badge, and official Antigravity native notification. Used by notify.sh (hooks)
+# and by the sidecar.
 
 KIND="${1:-done}"
 CONV="${2:-}"
@@ -44,24 +45,30 @@ cfg() { # cfg <jq-path> <default>
 ENABLED="$(cfg '.enabled' true)"
 
 # ---- banner condition: check whether Antigravity is frontmost right now ------
+OS_FRONT=0
+FRONT="$(lsappinfo info -only bundleid "$(lsappinfo front 2>/dev/null)" 2>/dev/null)"
+case "$FRONT" in
+  *com.google.antigravity*) OS_FRONT=1 ;;
+esac
+
 BANNER="$(cfg '.banner' background)"
 SHOW=0
 case "$BANNER" in
   always) SHOW=1 ;;
   never) SHOW=0 ;;
   *)
-    FRONT="$(lsappinfo info -only bundleid "$(lsappinfo front 2>/dev/null)" 2>/dev/null)"
-    case "$FRONT" in
-      *com.google.antigravity*) SHOW=0 ;;
-      *) SHOW=1 ;;
-    esac
+    if [ "$OS_FRONT" = "0" ]; then
+      SHOW=1
+    else
+      SHOW=0
+    fi
     ;;
 esac
 
 # ---- record the event for the HUD (red dot, Dock badge & native banner) ------
 json_escape() { printf '%s' "$1" | head -c 300 | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n\r\t' '   '; }
-printf '{"ts":%s,"kind":"%s","conv":"%s","reason":"%s","banner":%s,"text":"%s"}\n' \
-  "$NOW" "$KIND" "$(json_escape "$CONV")" "$(json_escape "$REASON")" "$SHOW" "$(json_escape "$TEXT")" >> "$DATA/events.jsonl"
+printf '{"ts":%s,"kind":"%s","conv":"%s","reason":"%s","banner":%s,"osFront":%s,"text":"%s"}\n' \
+  "$NOW" "$KIND" "$(json_escape "$CONV")" "$(json_escape "$REASON")" "$SHOW" "$OS_FRONT" "$(json_escape "$TEXT")" >> "$DATA/events.jsonl"
 if [ "$(wc -l < "$DATA/events.jsonl")" -gt 500 ]; then
   tail -n 200 "$DATA/events.jsonl" > "$DATA/events.jsonl.tmp" && mv "$DATA/events.jsonl.tmp" "$DATA/events.jsonl"
 fi
@@ -87,31 +94,8 @@ if [ "$ENABLED" != "false" ]; then
   fi
 fi
 
-# ---- fallback banner (only when Enhanced Mode sidecar is NOT connected) ------
-# In Enhanced Mode, the sidecar tails events.jsonl and delivers an official
-# Antigravity native notification with click-to-jump to the conversation.
-ENH_ACTIVE=0
-if [ -f "$DATA/enhanced_active" ]; then
-  read -r ENH_TS < "$DATA/enhanced_active" 2>/dev/null || ENH_TS=0
-  case "$ENH_TS" in
-    ''|*[!0-9]*) ENH_TS=0 ;;
-  esac
-  if [ "$ENH_TS" -gt 0 ] && [ $((NOW - ENH_TS)) -lt 20000 ]; then
-    ENH_ACTIVE=1
-  fi
-fi
-
-if [ "$SHOW" = "1" ] && [ "$ENH_ACTIVE" = "0" ]; then
-  if [ "$KIND" = "ask" ]; then
-    SUB="Agent 正在等你回复"
-  else
-    SUB="任务已结束"
-  fi
-  BODY="$(printf '%s' "$TEXT" | tr '\n\r\t' '   ' | cut -c1-90)"
-  [ -z "$BODY" ] && BODY="点击回到 Antigravity 查看"
-  esc() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
-  osascript -e "display notification \"$(esc "$BODY")\" with title \"Antigravity\" subtitle \"$(esc "$SUB")\"" >/dev/null 2>&1
-fi
+# Native banners are delivered exclusively by the HUD sidecar via
+# window.nativeNotifications.send (com.google.antigravity, with click-to-jump).
 
 wait
 exit 0
