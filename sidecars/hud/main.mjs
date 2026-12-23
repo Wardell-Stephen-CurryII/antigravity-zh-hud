@@ -33,6 +33,7 @@ const readJson = (p, fb) => { try { return JSON.parse(readFileSync(p, 'utf8')); 
 
 const DEFAULT_CONFIG = {
   enabled: true,
+  autoEnhance: true,
   sound: { done: 'assets/sounds/task-done.wav', ask: 'assets/sounds/need-input.wav', volume: 1 },
   dockBadge: true,
   hud: { enabled: true, contextWarn: 0.85, contextDanger: 0.95 },
@@ -91,6 +92,102 @@ function execFileText(cmd, args, timeout = 1500) {
       else res(String(stdout || ''));
     });
   });
+}
+
+export function parseEtimeSec(raw) {
+  const s = String(raw || '').trim();
+  const m = s.match(/^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/);
+  if (!m) return Infinity;
+  return Number(m[1] || 0) * 86400 + Number(m[2] || 0) * 3600 + Number(m[3] || 0) * 60 + Number(m[4] || 0);
+}
+
+async function getAntigravityMainProcess() {
+  if (process.platform !== 'darwin') return null;
+  try {
+    const pidsOut = (await execFileText('/usr/bin/pgrep', ['-x', 'Antigravity'], 1500)).trim();
+    if (!pidsOut) return null;
+    const pids = pidsOut.split(/\s+/).filter((p) => /^\d+$/.test(p));
+    if (!pids.length) return null;
+    const psOut = await execFileText('/bin/ps', ['-ww', '-o', 'pid=,etime=,command=', '-p', pids.join(',')], 1500);
+    for (const line of psOut.split('\n')) {
+      const m = line.trim().match(/^(\d+)\s+(\S+)\s+(.+)$/);
+      if (!m) continue;
+      const pid = Number(m[1]);
+      const uptimeSec = parseEtimeSec(m[2]);
+      const command = m[3];
+      if (command.includes('/Contents/MacOS/Antigravity') && !command.includes('--type=')) {
+        return { pid, uptimeSec, command };
+      }
+    }
+  } catch {}
+  return null;
+}
+
+const AUTO_ENHANCE_FILE = join(DATA, 'auto-enhance.json');
+const AUTO_ENHANCE_COOLDOWN_MS = 45_000;
+const COLD_START_MAX_UPTIME_SEC = 45;
+
+function spawnEnhancedRelaunch({ silent = false, busy = false } = {}) {
+  const args = [];
+  if (silent) args.push('--yes');
+  else if (busy) args.push('--busy');
+  try {
+    const p = spawn(join(ROOT, 'scripts', 'launch-enhanced.sh'), args, {
+      env: { ...process.env, PLUGIN_DATA: DATA },
+      stdio: 'ignore',
+      detached: true,
+    });
+    p.unref();
+    return true;
+  } catch (e) {
+    log('relaunch spawn failed:', e.message);
+    return false;
+  }
+}
+
+async function maybeAutoEnhance() {
+  try {
+    await Promise.all([injector.tick().catch(() => {}), poll().catch(() => {})]);
+    if (injector.status.enabled) return;
+    const cfg = config();
+    if (cfg.enabled === false || cfg.autoEnhance === false) return;
+    const mainProc = await getAntigravityMainProcess();
+    if (!mainProc) return;
+    if (mainProc.command.includes('--remote-debugging-port')) return;
+
+    const now = Date.now();
+    const guard = readJson(AUTO_ENHANCE_FILE, {});
+    if (now - (Number(guard.lastAttemptAt) || 0) < AUTO_ENHANCE_COOLDOWN_MS) {
+      log('auto-enhance skipped: cooldown active');
+      return;
+    }
+    if (guard.dismissedPid && Number(guard.dismissedPid) === mainProc.pid) {
+      log('auto-enhance skipped: already prompted for pid', mainProc.pid);
+      return;
+    }
+
+    const hasRunning = [...convs.values()].some((c) => c.status === 'running');
+    const isColdStart = mainProc.uptimeSec <= COLD_START_MAX_UPTIME_SEC && !hasRunning;
+
+    if (isColdStart) {
+      writeFileSync(AUTO_ENHANCE_FILE, JSON.stringify({
+        lastAttemptAt: now,
+        lastAttemptPid: mainProc.pid,
+      }, null, 2));
+      log(`auto-enhance: cold start (pid=${mainProc.pid}, uptime=${mainProc.uptimeSec}s), relaunching in enhanced mode`);
+      spawnEnhancedRelaunch({ silent: true });
+    } else {
+      writeFileSync(AUTO_ENHANCE_FILE, JSON.stringify({
+        lastAttemptAt: now,
+        lastAttemptPid: mainProc.pid,
+        dismissedPid: mainProc.pid,
+      }, null, 2));
+      log(`auto-enhance: mid-session enablement (pid=${mainProc.pid}, uptime=${mainProc.uptimeSec}s, busy=${hasRunning}), prompting user`);
+      spawnEnhancedRelaunch({ silent: false, busy: hasRunning });
+    }
+  } catch (e) {
+    log('auto-enhance check failed:', e.message);
+  }
 }
 
 async function checkOsFrontmost() {
@@ -494,6 +591,7 @@ function flushSeen() {
 scheduleAccount(0);
 await injector.tick().catch(() => {});
 await poll();
+setTimeout(() => { maybeAutoEnhance().catch(() => {}); }, 1500);
 setInterval(poll, 2000);
 setInterval(() => { if (!firstPoll) readEvents(false); }, 400);
 setInterval(() => { injector.tick().catch((e) => log('tick', e.message)); }, 3000);
@@ -571,6 +669,33 @@ app.api('/api/reset-hud-pos', async () => {
   const reset = await injector.resetHudPos();
   return { ok: reset, enhanced: injector.status.windows > 0 };
 }, 'POST');
+
+app.api('/api/relaunch-enhanced', async () => {
+  if (injector.status.enabled && injector.status.windows > 0) {
+    return { ok: true, already: true };
+  }
+  const mainProc = await getAntigravityMainProcess();
+  try {
+    writeFileSync(AUTO_ENHANCE_FILE, JSON.stringify({
+      lastAttemptAt: Date.now(),
+      lastAttemptPid: mainProc?.pid || 0,
+    }, null, 2));
+  } catch {}
+  const ok = spawnEnhancedRelaunch({ silent: true });
+  return { ok, already: false };
+}, 'POST');
+
+let shuttingDown = false;
+async function handleShutdown(sig) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  log(`received ${sig}, cleaning up injected HUD/i18n`);
+  flushSeen();
+  try { await injector.teardownAll(500); } catch {}
+  process.exit(0);
+}
+process.once('SIGTERM', () => { handleShutdown('SIGTERM'); });
+process.once('SIGINT', () => { handleShutdown('SIGINT'); });
 
 app.run();
 log('started; data dir', DATA, 'root', ROOT);

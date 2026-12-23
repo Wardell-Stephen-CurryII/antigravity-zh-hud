@@ -318,4 +318,28 @@ export class Injector {
     const results = await Promise.all(calls);
     return results.some(Boolean);
   }
+
+  /** Cleanly remove injected HUD & i18n hooks from all connected windows (e.g. when plugin is disabled). */
+  async teardownAll(timeoutMs = 500) {
+    const tasks = [];
+    for (const s of this.sessions.values()) {
+      if (!s.ws.open) continue;
+      tasks.push((async () => {
+        if (s.scriptId) {
+          await s.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: s.scriptId }).catch(() => {});
+          s.scriptId = null;
+        }
+        await s.eval('try { window.__zhHud && window.__zhHud.destroy && window.__zhHud.destroy(); window.__zhI18n && window.__zhI18n.destroy && window.__zhI18n.destroy(); delete window.__zhHudVersion; } catch (e) {}').catch(() => {});
+      })());
+    }
+    if (tasks.length) {
+      await Promise.race([
+        Promise.allSettled(tasks),
+        new Promise((r) => setTimeout(r, timeoutMs)),
+      ]);
+    }
+    for (const s of this.sessions.values()) s.ws.close();
+    this.sessions.clear();
+    this.status.windows = 0;
+  }
 }

@@ -1,5 +1,6 @@
 {
   "enabled": true,
+  "autoEnhance": true,
   "sound": {
     "done": "assets/sounds/task-done.wav",
     "ask": "assets/sounds/need-input.wav",

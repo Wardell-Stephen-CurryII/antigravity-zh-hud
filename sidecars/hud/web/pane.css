@@ -34,14 +34,13 @@ main { padding: 12px 12px 24px; display: flex; flex-direction: column; max-width
 .enh-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex: none; background: color-mix(in srgb, var(--zh-muted) 70%, transparent); }
 .enh-dot.ok { background: var(--zh-green); }
 .enh-dot.wait { background: var(--zh-amber); animation: zhBreath 1.2s ease-in-out infinite; }
-.enh-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.enh-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .enh-title { font-size: 12.5px; font-weight: 500; }
 .enh-sub { font-size: 11.5px; color: var(--zh-muted); }
+.enh-opt { display: flex; align-items: center; gap: 12px; padding-top: 10px; border-top: 1px solid var(--zh-line); cursor: pointer; }
 .help { font-size: 11.5px; color: var(--zh-muted); line-height: 1.6; }
-.help p { margin: 0 0 8px; }
+.help p { margin: 0; }
 .help b { color: var(--zh-fg); font-weight: 500; }
-.cmd { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 8px; background: var(--zh-fill); border: 1px solid var(--zh-line); }
-.cmd pre { flex: 1; min-width: 0; margin: 0; white-space: pre-wrap; word-break: break-all; font: 11px/1.5 var(--zh-mono); color: var(--zh-fg); }
 
 /* settings list */
 .list { display: flex; flex-direction: column; }
@@ -95,6 +94,8 @@ select option { background: var(--zh-surface); color: var(--zh-fg); }
 .btn:active { transform: scale(.97); }
 .btn:disabled { opacity: .5; cursor: progress; }
 .btn.sm { height: 26px; padding: 0 10px; font-size: 11.5px; }
+.btn.primary { background: color-mix(in srgb, var(--zh-primary) 18%, var(--zh-fill)); border-color: color-mix(in srgb, var(--zh-primary) 42%, var(--zh-line)); color: var(--zh-fg); flex: none; }
+.btn.primary:hover { background: color-mix(in srgb, var(--zh-primary) 26%, var(--zh-fill2)); }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--zh-muted); }
 .btn.ghost:hover { background: var(--zh-fill2); color: var(--zh-fg); }
 

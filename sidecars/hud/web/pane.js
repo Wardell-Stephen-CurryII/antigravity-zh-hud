@@ -48,22 +48,25 @@
   }
 
   function paintEnhanced(e) {
-    const dot = $('enh-dot'), title = $('enh-title'), st = $('enh-status');
+    const dot = $('enh-dot'), title = $('enh-title'), st = $('enh-status'), btn = $('relaunch-enhanced');
     if (e.enabled && e.windows > 0) {
       dot.className = 'enh-dot ok';
       title.textContent = '已启用';
       st.textContent = `已接入 ${e.windows} 个窗口 · 调试端口 ${e.port}`;
       $('enh-help').hidden = true;
+      btn.hidden = true;
     } else if (e.enabled) {
       dot.className = 'enh-dot wait';
       title.textContent = '正在连接…';
       st.textContent = `已发现调试端口 ${e.port}${e.error ? ` · ${e.error}` : ''}`;
       $('enh-help').hidden = true;
+      btn.hidden = true;
     } else {
       dot.className = 'enh-dot';
-      title.textContent = '未启用';
-      st.textContent = '当前是普通启动：悬浮胶囊和界面汉化不可用，提示音和本面板照常工作。';
+      title.textContent = '未进入增强模式';
+      st.textContent = '当前是普通启动：悬浮胶囊和界面汉化暂未加载，提示音和本面板照常工作。';
       $('enh-help').hidden = false;
+      btn.hidden = false;
     }
   }
 
@@ -98,6 +101,7 @@
   async function loadConfig() {
     try {
       const cfg = await getJson('/api/config');
+      $('opt-auto-enhance').checked = cfg.autoEnhance !== false;
       $('opt-enabled').checked = cfg.enabled !== false;
       $('opt-dock-badge').checked = cfg.dockBadge !== false;
       $('opt-hud').checked = cfg.hud?.enabled !== false;
@@ -107,12 +111,17 @@
       const vol = String(cfg.sound?.volume ?? 1);
       if ([...$('opt-volume').options].some((o) => o.value === vol)) $('opt-volume').value = vol;
     } catch {}
-    try {
-      const st = await getJson('/api/status');
-      $('launch-cmd').textContent = `"${st.root}/scripts/launch-enhanced.sh"`;
-    } catch {}
   }
   const save = (patch) => postJson('/api/config', { patch }).then(() => toast('已保存')).catch((e) => toast('保存失败：' + e.message, true));
+  $('opt-auto-enhance').addEventListener('change', (e) => save({ autoEnhance: e.target.checked }));
+  $('relaunch-enhanced').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    postJson('/api/relaunch-enhanced', {})
+      .then((r) => toast(r.already ? '当前已在增强模式中' : '正在自动重启 Antigravity 进入增强模式…', !r.ok))
+      .catch((err) => toast('触发重启失败：' + err.message, true))
+      .finally(() => setTimeout(() => { btn.disabled = false; }, 2500));
+  });
   $('opt-enabled').addEventListener('change', (e) => save({ enabled: e.target.checked }));
   $('opt-sound-done').addEventListener('change', (e) => save({ sound: { done: e.target.value } }));
   $('opt-volume').addEventListener('change', (e) => save({ sound: { volume: Number(e.target.value) } }));
@@ -145,17 +154,6 @@
   }
   $('test-done').addEventListener('click', (e) => testSound(e.currentTarget, 'done'));
   $('test-ask').addEventListener('click', (e) => testSound(e.currentTarget, 'ask'));
-  $('copy-cmd').addEventListener('click', () => {
-    const text = $('launch-cmd').textContent;
-    (navigator.clipboard?.writeText(text) || Promise.reject(new Error('剪贴板不可用')))
-      .then(() => toast('已复制命令'))
-      .catch(() => {
-        const r = document.createRange();
-        r.selectNodeContents($('launch-cmd'));
-        const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-        toast('已选中，按 ⌘C 复制');
-      });
-  });
 
   paintCard(C.renderCard(null));
   loadConfig();

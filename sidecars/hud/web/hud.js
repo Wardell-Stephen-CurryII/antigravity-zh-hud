@@ -445,6 +445,8 @@
       clearTimeout(flashTimer);
       try { unsubNotifClick && unsubNotifClick(); } catch (e) {}
       unsubNotifClick = null;
+      try { if (lastDockCount > 0 && typeof navigator.clearAppBadge === 'function') navigator.clearAppBadge(); } catch (e) {}
+      lastDockCount = -1;
       if (ac) ac.abort();
       if (host) host.remove();
       host = null;

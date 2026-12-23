@@ -17,13 +17,17 @@
         <span id="enh-dot" class="enh-dot"></span>
         <div class="enh-text">
           <div id="enh-title" class="enh-title">检测中…</div>
-          <div id="enh-status" class="enh-sub">正在检查 Antigravity 的启动方式</div>
+          <div id="enh-status" class="enh-sub">正在检查 Antigravity 的运行模式</div>
         </div>
+        <button id="relaunch-enhanced" class="btn primary sm" type="button" hidden>立即重启进入增强模式</button>
       </div>
       <div id="enh-help" class="help" hidden>
-        <p>界面汉化、窗口内悬浮胶囊和对话小红点需要用<b>增强模式</b>启动 Antigravity。退出 Antigravity 后，打开「应用程序」里的 <b>Antigravity 中文增强</b>（安装脚本会创建），或在终端运行：</p>
-        <div class="cmd"><pre id="launch-cmd"></pre><button id="copy-cmd" class="btn ghost sm" type="button">复制</button></div>
+        <p>界面汉化、窗口内悬浮胶囊和对话小红点依赖<b>增强模式</b>。点击右上角按钮即可一键自动重启并启用（窗口与对话记录完整保留）；开启下方「启动时自动进入增强模式」后，以后每次正常打开或重启 Antigravity 都会自动生效，无需第二个启动图标。</p>
       </div>
+      <label class="enh-opt" for="opt-auto-enhance">
+        <span class="row-t"><span class="row-n">启动时自动进入增强模式</span><span class="row-d">直接打开或重启官方 Antigravity 时自动加载汉化与悬浮面板</span></span>
+        <input type="checkbox" class="switch" id="opt-auto-enhance">
+      </label>
     </section>
 
     <h2 class="group-h">提醒与显示</h2>
